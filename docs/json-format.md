@@ -1,0 +1,333 @@
+# Ontology JSON format
+
+The JSON project file is the primary project format: the GUI
+(`gui/index.html`) saves and loads it. An Excel workbook is an alternative input
+that mirrors it one-to-one: every top-level key is a sheet, every sheet is a
+list of rows, every row key is an Excel column. The generator builds the
+ontology from either input through the same code path.
+
+```json
+{
+  "format": "simple-ontology/1",
+  "metadata": {
+    "title": "Building Topology", "description": "", "defaultPrefix": "ex",
+    "ontoIRI": "https://example.org/onto/", "versionInfo": "0.1",
+    "prefixes": ["ex=https://example.org/terms/", "qudt=http://qudt.org/schema/qudt/", "geo=http://www.opengis.net/ont/geosparql#"],
+    "importsOnto": [], "createdBy": ["Jane Doe"], "contributedBy": [],
+    "createdOn": "2026-10-03", "license": ""
+  },
+  "classes": [
+    {
+      "id": "ex:Room", "label_en": "Room", "label_de": "Raum",
+      "definition_en": "", "definition_de": "",
+      "parent": ["ex:Space"], "disjointWith": []
+    }
+  ],
+  "restrictions": [
+    { "class_id": "ex:Room", "property": "ex:hasWindow", "constraint": "owl:minCardinality",
+      "value": "1", "onClass": "ex:Window", "onDataRange": "" },
+    { "class_id": "ex:Room", "property": "ex:area", "constraint": "owl:cardinality",
+      "value": "1", "onClass": "", "onDataRange": "xsd:decimal" },
+    { "class_id": "ex:Room", "property": "ex:isPartOf", "constraint": "owl:someValuesFrom",
+      "value": "ex:Storey", "onClass": "", "onDataRange": "" }
+  ],
+  "object_properties": [
+    {
+      "id": "ex:contains", "label_en": "contains", "label_de": "", "definition_en": "", "definition_de": "",
+      "domain": ["ex:Building", "ex:Storey"], "domain_mode": "union",
+      "range": ["ex:Space"], "range_mode": "",
+      "inverseOf": "ex:isContainedIn", "parent": [],
+      "characteristics": ["owl:TransitiveProperty"]
+    }
+  ],
+  "data_properties": [
+    {
+      "id": "ex:area", "label_en": "area", "label_de": "", "definition_en": "", "definition_de": "",
+      "domain": ["ex:Room"], "domain_mode": "", "range_datatype": "xsd:decimal", "parent": [],
+      "characteristics": ["owl:FunctionalProperty"]
+    }
+  ],
+  "datatypes": [
+    { "id": "geo:wktLiteral", "editorialNote_en": ["Referenced by reused axioms"],
+      "annotations": ["rdfs:isDefinedBy=http://www.opengis.net/ont/geosparql"] }
+  ],
+  "layout": {
+    "nodes": { "ex:Room": { "x": 120, "y": 80 }, "prop:ex:contains": { "x": 300, "y": 40 } },
+    "viewport": { "x": 0, "y": 0, "zoom": 1 }
+  }
+}
+```
+
+## General rules
+
+- Top-level keys are the sheet names. Each sheet is a list of row objects whose
+  keys are the Excel column names; `metadata` is a single object.
+- A multi-valued column is either a JSON list of strings or a `;`-separated
+  string, exactly as in Excel. Missing keys, `null` and `""` mean "empty".
+- In JSON every sheet is optional. In Excel `metadata`, `classes`,
+  `object_properties` and `data_properties` are required; `restrictions`,
+  `annotation_properties` and `datatypes` are optional. Every column except
+  `id` / `class_id` is optional.
+- `format` is optional; when present it must be `simple-ontology/1`.
+- `layout` is GUI state only and is ignored by the generator. Unknown top-level
+  keys are ignored as well. Layout keys are class ids (or external term ids);
+  `prop:<id>` keys hold the position of an object property's hub node in the GUI.
+  `layout.view` holds the GUI's view filters (`hiddenEdges`, `hideExternal`,
+  `collapsed`) and is likewise ignored by the generator.
+- Errors name the sheet and the row (Excel row number; 1-based list index in
+  JSON), e.g. `restrictions row 3: ...`.
+- Non-fatal OWL 2 DL issues are reported as warnings (CLI: `warning: ...` on
+  stderr; server: `warnings` list), the output is still written.
+- Every POST to the local server's `/api/*` endpoints requires the
+  `X-Ontology-Canvas: 1` request header.
+
+## `metadata`
+
+| column | values | RDF on the ontology IRI |
+|---|---|---|
+| `title`, `description` | single text value | `dcterms:title`, `dcterms:description` |
+| `titleLang`, `descriptionLang` | optional BCP 47 language tags, such as `en` or `de` | language tags on the corresponding title and description literals |
+| `ontoIRI` | single, absolute IRI | identifies the ontology; independent of term namespaces |
+| `prefixes` | multi, `prefix=namespaceIRI` | optional explicit namespace bindings for term IDs and references; do not create imports |
+| `defaultPrefix` | single | prefix used by the editor for new terms; if not explicitly bound, it uses the namespace derived from `ontoIRI` |
+| `versionInfo` | single | `owl:versionInfo` |
+| `versionIRI` | single, absolute IRI | `owl:versionIRI`; when empty, derived as `<ontoIRI without trailing / or #>/<versionInfo>` only if that is a valid IRI. Human-readable versions such as `0.8.2 (draft)` remain only in `owl:versionInfo`. |
+| `importsOnto` | multi, absolute ontology IRIs | `owl:imports`; independent of namespace bindings |
+| `createdBy`, `contributedBy` | multi | `dcterms:creator`, `dcterms:contributor`: an absolute IRI (or `<IRI>`) becomes an IRI, anything else a plain literal (same rule as `license`) |
+| `createdOn` | single date | `dcterms:created` (`xsd:date`) |
+| `license` | single | `dcterms:license` (IRI or text) |
+| `seeAlso` | multi, IRIs/CURIEs | `rdfs:seeAlso` |
+| `annotations` | multi | any other annotation on the ontology, same `PROPERTY=VALUE` syntax and checks as the term `annotations` column (see "Annotations") |
+
+All columns are optional. The legacy `prefix` binds directly to `ontoIRI`,
+`externalPrefixes` adds bindings, and `prefix=IRI` entries in `importsOnto` both
+bind and import. The builder still accepts them; the editor migrates them to
+`prefixes`, `defaultPrefix`, and bare import IRIs when opening an older project.
+When `defaultPrefix` has no explicit binding, its namespace is `ontoIRI` with a
+trailing `#` added unless it already ends in `#`, `/`, or `:`. An explicit entry
+in `prefixes` takes precedence, so the ontology IRI and term namespace can
+remain independent.
+`versionIRI`, `seeAlso` and `annotations` are optional columns of the Excel
+`metadata` sheet (`;`-separated where multi).
+Values that the fixed columns cannot hold go to `annotations`, e.g. an
+additional `dcterms:title="Bautopologie"@de`,
+`dcterms:issued="2018-06-21T12:00:00"^^xsd:dateTime`,
+`owl:priorVersion=<https://w3id.org/bot-0.3.1>`. On import, one title and
+description (including their language tags) fill the main metadata fields,
+preferring an untagged value, then English; additional values remain in
+`annotations`. A prefix bound to the ontology IRI
+with a trailing `#` or `/` is selected as the default term prefix when no
+prefix is bound to the exact ontology IRI. An explicit `owl:versionIRI` fills
+`versionIRI` even when it equals the IRI derived from `versionInfo`.
+The Canvas Ontology panel edits `titleLang` and `descriptionLang` alongside their
+texts. For other quoted literal annotations, its language input edits the
+`@lang` suffix while the project stores the usual `PROPERTY="text"@lang` entry.
+
+- Exports name the standard built-in bindings explicitly. A JSON export written by
+  the GUI or the generator adds `rdf`, `rdfs`, `owl`, `xsd`, `skos` and `dcterms` as
+  `prefix=namespaceIRI` entries in `metadata.prefixes` when the project does not
+  declare them itself, once each, next to the project's own bindings; declared
+  bindings are kept as written and never duplicated. Turtle exports declare every
+  prefix the graph uses, the built-ins included.
+
+## `equivalentTo` (classes)
+
+Optional multi-valued column on `classes`: classes equivalent to this one,
+written as `owl:equivalentClass`. Checked like `disjointWith` (must be a class:
+not a local property, not a datatype). A class listed as equivalent to itself is
+an error, as is a class listed as disjoint with itself. Class expressions
+(intersection, union, …) are not supported in these columns. Use the
+`restrictions` sheet for supported class restrictions.
+
+## Property axioms
+
+Optional columns on `object_properties`:
+
+| column | meaning |
+|---|---|
+| `equivalentTo` | multi: equivalent object properties → `owl:equivalentProperty` |
+| `disjointWith` | multi: disjoint object properties → `owl:propertyDisjointWith` |
+| `chains` | multi: each entry is a chain `p1 o p2 [o p3 ...]` (≥ 2 object properties, separated by ` o `) → `P owl:propertyChainAxiom ( p1 p2 ... )`, meaning p1 ∘ p2 ⊑ P |
+
+Optional columns on `data_properties`: `equivalentTo`, `disjointWith`
+(data properties only). A property in its own `disjointWith` list is an error;
+its own `equivalentTo` list is allowed.
+
+- Errors: a local class/datatype in these columns, a local data property in an
+  object-property column or vice versa, a chain with fewer than two links.
+- A property with a chain axiom is non-simple, like a transitive one (and so are
+  its super-properties and inverses). Warnings additionally cover non-simple
+  properties in `disjointWith`.
+
+## Annotations
+
+Language-tagged annotation columns on `classes`, `object_properties`,
+`data_properties`, `annotation_properties` and `datatypes`, named `<name>_<lang>` or just
+`<name>` for a literal without a language tag. `<lang>` is a BCP 47 tag
+with 2–3 letters followed by optional 1–8 character alphanumeric subtags
+(`en`, `de`, `fr`, `zh`, `pt-BR`, …). Other tags remain reported as not imported.
+
+| name | property | values |
+|---|---|---|
+| `label` | `rdfs:label` | single |
+| `definition` | `skos:definition` | single |
+| `comment` | `rdfs:comment` | single |
+| `altLabel` | `skos:altLabel` | multi (`;`) |
+| `example` | `skos:example` | multi |
+| `editorialNote` | `skos:editorialNote` | multi |
+
+Columns such as `label_en`, `definition_de`, `label_fr`, `comment_en`,
+`altLabel_de` and `label` are supported. Unknown columns that
+look like annotations, such as `old_id` or `note_en`, are ignored with one warning
+per column per sheet. Known annotation names with invalid tags are errors.
+Further columns:
+
+- `seeAlso` (multi, IRIs/CURIEs) → `rdfs:seeAlso`;
+- `deprecated` (`true`/`false`, empty = false) → `owl:deprecated true`;
+- `annotations` (multi) for any other annotation property: entries
+  `PROPERTY=VALUE`, where VALUE is `"text"`, `"text"@lang`, `"text"^^DATATYPE`,
+  a number, `true`/`false`, a CURIE or `<IRI>`. PROPERTY must be a declared
+  annotation property (local, `rdfs:`/`skos:`/`dcterms:`/`owl:` built-ins, or
+  external).
+
+The optional `annotation_properties` sheet (`id`, the annotation columns above,
+`parent` → `rdfs:subPropertyOf`) declares `owl:AnnotationProperty` terms.
+The optional `datatypes` sheet (`id` and the annotation columns above) declares
+`rdfs:Datatype` terms. It supports `seeAlso`, `deprecated` and custom
+`annotations`, including `rdfs:isDefinedBy=<IRI>`. Explicit declarations of
+standard datatypes such as `xsd:date` are retained; a range reference alone
+does not create a datatype declaration.
+
+The importer maps labels in other languages, comments, alt labels, `seeAlso`,
+`deprecated` and custom annotations.
+
+## `restrictions` sheet (one restriction per row)
+
+| column | meaning |
+|---|---|
+| `class_id` | the restricted class; must be defined in `classes` |
+| `property` | object or data property (CURIE/IRI) |
+| `constraint` | `owl:someValuesFrom`, `owl:allValuesFrom`, `owl:hasValue`, `owl:minCardinality`, `owl:maxCardinality`, `owl:cardinality` |
+| `value` | some/all: a class (object property) or datatype (data property); hasValue: an individual CURIE/IRI or a literal (`"quoted"`, number, `true`/`false`); cardinalities: a non-negative integer |
+| `onClass` | cardinalities on an object property only: makes it qualified |
+| `onDataRange` | cardinalities on a data property only: makes it qualified |
+
+### Union fillers
+
+A some/all `value`, `onClass` and `onDataRange` may name several classes or
+datatypes, meaning "any of them": a JSON list (`["schema:Person",
+"schema:Organization"]`) or, in a workbook cell, `;`-separated values. They are
+written as one anonymous union instead of a named filler:
+
+```turtle
+ex:Publication rdfs:subClassOf [ a owl:Restriction ; owl:onProperty schema:author ;
+    owl:allValuesFrom [ a owl:Class ; owl:unionOf ( schema:Person schema:Organization ) ] ] .
+```
+
+On a local data property, or with `onDataRange`, the union is
+`[ a rdfs:Datatype ; owl:unionOf ( ... ) ]`. On an external property, the
+members decide: all datatypes give a datatype union, otherwise a class union;
+mixing classes and datatypes is an error. A union applies to that class only, so
+it is the way to say "a Publication's author is a Person or an Organization"
+without a global `rdfs:domain`/`rdfs:range` on `schema:author`.
+
+`owl:hasValue` and the cardinalities take exactly one value (a `hasValue`
+literal is never split at `;`). Exports write one value as a string and
+several as a list.
+
+Output, as `rdfs:subClassOf [ a owl:Restriction ; owl:onProperty P ; ... ]`:
+
+- some/all/hasValue: the corresponding OWL restriction predicate.
+- cardinality without `onClass`/`onDataRange`: `owl:minCardinality` etc.
+- cardinality with `onClass` X: `owl:minQualifiedCardinality` / `owl:maxQualifiedCardinality` /
+  `owl:qualifiedCardinality` with `owl:onClass X`; with `onDataRange` D: the same with `owl:onDataRange D`.
+- `onClass`/`onDataRange` on a non-cardinality constraint, or both at once: error.
+
+Legacy form: the parallel `OWL_restriction_Property`, `OWL_restriction_constraint`,
+`OWL_restriction_Class` columns on `classes` are still read (unqualified only)
+and combined with the `restrictions` sheet. Excel → JSON conversion and the GUI
+migrate them into `restrictions` rows (legacy order first) and drop the legacy columns.
+
+## Importing an existing ontology (TTL / RDF → JSON)
+
+The generator reads `.ttl`, `.owl`, `.rdf`, `.xml`, `.nt`, `.n3`, `.jsonld` as input
+and converts it to a JSON project (output path `.json`). JSON-LD imports accept
+inline object contexts only; remote context URLs are rejected. The importer is
+the inverse of the builder for the subset it supports:
+
+- exactly one `owl:Ontology` (none or several is an error); its IRI becomes
+  `ontoIRI`; used namespace bindings become `prefixes`, and a prefix bound
+  directly to the ontology IRI becomes `defaultPrefix`; `dcterms:title`,
+  `dcterms:description`, `owl:versionInfo`, `dcterms:creator`,
+  `dcterms:contributor`, `dcterms:created`, `dcterms:license` fill `metadata`;
+  `owl:imports` becomes bare ontology IRIs in `importsOnto`;
+- `owl:Class`, `owl:ObjectProperty`, `owl:DatatypeProperty`,
+  `owl:AnnotationProperty`, `rdfs:Datatype` with all annotations of the "Annotations" section,
+  parents, `owl:disjointWith`, `owl:equivalentClass` (named classes),
+  domain/range (including a single `owl:unionOf` → mode `union`, for a data
+  property range an `rdfs:Datatype` union),
+  `owl:inverseOf`, characteristics, and the "Property axioms" section for applicable term kinds;
+- `rdfs:subClassOf` restrictions → `restrictions` rows (qualified cardinalities
+  and union fillers included; union members keep their RDF list order).
+
+Ids are written as CURIEs where a prefix is bound, else as absolute IRIs. Rows
+are sorted by id. A literal that a fixed column cannot hold exactly, such as a
+value with leading or trailing whitespace or a second value in the same
+language for a single column (`label_nl`), goes to the row's (or the
+ontology's) `annotations` in the quoted syntax, so its text is kept unchanged.
+`owl:versionIRI` fills `versionIRI` only when it differs from the derived one.
+Every triple the importer does not map is reported as a warning
+("not imported: …", one per triple, then the total count) — nothing is dropped
+silently. Building the imported JSON again must give an isomorphic graph for
+any ontology produced by this generator.
+
+## Domain / range mode
+
+- `domain_mode` and `range_mode` (object and data properties):
+  `""` or `intersection` (default: one `rdfs:domain` /
+  `rdfs:range` triple per value, i.e. the property's domain is the
+  intersection) or `union`.
+- `union` with two or more values: a single `rdfs:domain` (or `rdfs:range`)
+  pointing to `[ a owl:Class ; owl:unionOf ( A B ... ) ]`. With one value it
+  behaves like `intersection`. Any other mode value is an error.
+- A data property's `range_datatype` may list several datatypes (a JSON list,
+  or `;`-separated in a workbook); with `range_mode` `union` the range is
+  `[ a rdfs:Datatype ; owl:unionOf ( xsd:string xsd:anyURI ) ]`. Exports write
+  one datatype as a string and several as a list.
+- These are global axioms: every use of the property, on any subject, is
+  affected. To constrain values for one class only, use a restriction with a
+  union filler (see "Union fillers") instead.
+
+## `characteristics`
+
+- object properties: `owl:FunctionalProperty`, `owl:InverseFunctionalProperty`,
+  `owl:TransitiveProperty`, `owl:SymmetricProperty`, `owl:AsymmetricProperty`,
+  `owl:ReflexiveProperty`, `owl:IrreflexiveProperty`
+- data properties: `owl:FunctionalProperty` only
+
+## OWL 2 DL checks
+
+Checked against the terms defined in this project ("local"); references to
+external terms are not type-checked, except that `xsd:*`, `rdf:langString`,
+`rdf:PlainLiteral`, `rdfs:Literal` and `owl:rational`/`owl:real` count as datatypes.
+
+Errors:
+
+- a class `parent` / `disjointWith` / restriction `value` (some/all on an object
+  property) / `onClass` / object property `domain`/`range` / data property
+  `domain` that is a local property or a datatype;
+- a data property `range_datatype` or `onDataRange` that is a local class or property;
+- a restriction `property`, `inverseOf` or property `parent` naming a local class;
+- object property `parent`/`inverseOf` naming a local data property, and vice versa
+  for data property `parent`;
+- on a local data property: some/all `value` that is a local class, `onClass`,
+  or `owl:hasValue` with an IRI value; on a local object property: some/all
+  `value` that is a datatype, `onDataRange`, or `owl:hasValue` with a literal.
+
+Warnings (valid RDF, but outside OWL 2 DL):
+
+- a non-simple object property — transitive, the inverse of a non-simple
+  property, or a super-property of a non-simple property — that is functional,
+  inverse functional, asymmetric or irreflexive, or used in any cardinality
+  restriction;
+- symmetric + asymmetric, reflexive + irreflexive on the same property (contradictory).

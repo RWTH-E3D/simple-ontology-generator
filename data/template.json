@@ -1,0 +1,27 @@
+{
+  "format": "simple-ontology/1",
+  "metadata": {
+    "title": "",
+    "titleLang": "",
+    "description": "",
+    "descriptionLang": "",
+    "ontoIRI": "",
+    "versionInfo": "",
+    "versionIRI": "",
+    "defaultPrefix": "",
+    "prefixes": [],
+    "importsOnto": [],
+    "createdBy": [],
+    "contributedBy": [],
+    "createdOn": "",
+    "license": "",
+    "seeAlso": [],
+    "annotations": []
+  },
+  "classes": [],
+  "restrictions": [],
+  "object_properties": [],
+  "data_properties": [],
+  "annotation_properties": [],
+  "datatypes": []
+}

@@ -1,0 +1,163 @@
+@prefix core: <https://example.org/onto/core/> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+core: a owl:Ontology ;
+    dcterms:contributor "Alex Poe" ;
+    dcterms:created "2024-08-27"^^xsd:date ;
+    dcterms:creator "Jane Doe",
+        "John Roe" ;
+    dcterms:description "A fictional upper ontology for the test suite." ;
+    dcterms:title "Example Core Ontology" ;
+    owl:versionIRI core:0.4.0 ;
+    owl:versionInfo "0.4.0" .
+
+core:Process a owl:Class ;
+    rdfs:label "Prozess"@de,
+        "Process"@en ;
+    owl:disjointWith core:System ;
+    skos:definition "Something that happens over time."@en .
+
+core:hasComponent a owl:ObjectProperty ;
+    rdfs:label "hat Komponente"@de,
+        "has component"@en ;
+    rdfs:domain core:System ;
+    rdfs:range core:Component ;
+    owl:inverseOf core:isComponentOf ;
+    skos:definition "Relates a system to its parts."@en .
+
+core:hasMeasurement a owl:ObjectProperty ;
+    rdfs:label "hat Messung"@de,
+        "has measurement"@en ;
+    rdfs:domain core:System ;
+    rdfs:range core:Measurement ;
+    skos:definition "Relates a system to a measurement of it."@en .
+
+core:hasSpatialRepresentation a owl:ObjectProperty ;
+    rdfs:label "hat räumliche Darstellung"@de,
+        "has spatial representation"@en ;
+    rdfs:domain core:Space ;
+    rdfs:range core:SpatialRepresentation ;
+    skos:definition "Relates a space to its geometry."@en .
+
+core:hasSubspace a owl:ObjectProperty ;
+    rdfs:label "hat Teilraum"@de,
+        "has subspace"@en ;
+    rdfs:domain core:Space ;
+    rdfs:range core:Space ;
+    skos:definition "Relates a space to a space inside it."@en .
+
+core:hasTemporalReference a owl:ObjectProperty ;
+    rdfs:label "hat Zeitbezug"@de,
+        "has temporal reference"@en ;
+    rdfs:domain core:Measurement ;
+    rdfs:range core:TemporalReference ;
+    skos:definition "Relates a measurement to when it was taken."@en .
+
+core:hasUnit a owl:ObjectProperty ;
+    rdfs:label "hat Einheit"@de,
+        "has unit"@en ;
+    rdfs:domain core:Measurement ;
+    rdfs:range core:Unit ;
+    skos:definition "Relates a measurement to its unit."@en .
+
+core:locatedIn a owl:ObjectProperty ;
+    rdfs:label "befindet sich in"@de,
+        "located in"@en ;
+    rdfs:domain core:System ;
+    rdfs:range core:Space ;
+    skos:definition "Relates a system to the space it occupies."@en .
+
+core:name a owl:DatatypeProperty ;
+    rdfs:label "Name"@de,
+        "name"@en ;
+    rdfs:range xsd:string ;
+    skos:definition "A human-readable name."@en .
+
+core:timestamp a owl:DatatypeProperty ;
+    rdfs:label "Zeitstempel"@de,
+        "timestamp"@en ;
+    rdfs:domain core:TemporalReference ;
+    rdfs:range xsd:dateTime ;
+    skos:definition "When something happened."@en .
+
+core:value a owl:DatatypeProperty ;
+    rdfs:label "Wert"@de,
+        "value"@en ;
+    rdfs:domain core:Measurement ;
+    rdfs:range xsd:decimal ;
+    skos:definition "The numeric value of a measurement."@en .
+
+core:DynamicCharacteristic a owl:Class ;
+    rdfs:label "Dynamisches Merkmal"@de,
+        "Dynamic Characteristic"@en ;
+    rdfs:subClassOf core:RepresentationCharacteristic ;
+    skos:definition "A characteristic that changes over time."@en .
+
+core:StaticCharacteristic a owl:Class ;
+    rdfs:label "Statisches Merkmal"@de,
+        "Static Characteristic"@en ;
+    rdfs:subClassOf core:RepresentationCharacteristic ;
+    owl:disjointWith core:DynamicCharacteristic ;
+    skos:definition "A characteristic that does not change."@en .
+
+core:Unit a owl:Class ;
+    rdfs:label "Einheit"@de,
+        "Unit"@en ;
+    skos:definition "A unit of measurement."@en .
+
+core:hasRepresentationCharacteristic a owl:ObjectProperty ;
+    rdfs:label "hat Darstellungsmerkmal"@de,
+        "has representation characteristic"@en ;
+    rdfs:domain core:SpatialRepresentation ;
+    rdfs:range core:RepresentationCharacteristic ;
+    skos:definition "Relates a representation to its characteristics."@en .
+
+core:isComponentOf a owl:ObjectProperty ;
+    rdfs:label "ist Komponente von"@de,
+        "is component of"@en ;
+    rdfs:domain core:Component ;
+    rdfs:range core:System ;
+    skos:definition "Relates a part to its system."@en .
+
+core:Component a owl:Class ;
+    rdfs:label "Komponente"@de,
+        "Component"@en ;
+    skos:definition "A part of a system."@en .
+
+core:SpatialRepresentation a owl:Class ;
+    rdfs:label "Räumliche Darstellung"@de,
+        "Spatial Representation"@en ;
+    rdfs:subClassOf [ a owl:Restriction ;
+            owl:allValuesFrom core:StaticCharacteristic ;
+            owl:onProperty core:hasRepresentationCharacteristic ] ;
+    skos:definition "A geometric representation of a space."@en .
+
+core:TemporalReference a owl:Class ;
+    rdfs:label "Zeitbezug"@de,
+        "Temporal Reference"@en ;
+    skos:definition "A point or interval in time."@en .
+
+core:RepresentationCharacteristic a owl:Class ;
+    rdfs:label "Darstellungsmerkmal"@de,
+        "Representation Characteristic"@en ;
+    skos:definition "A property of a representation."@en .
+
+core:Measurement a owl:Class ;
+    rdfs:label "Messung"@de,
+        "Measurement"@en ;
+    skos:definition "A measured value with a unit."@en .
+
+core:Space a owl:Class ;
+    rdfs:label "Raum"@de,
+        "Space"@en ;
+    skos:definition "A delimited region that systems can occupy."@en .
+
+core:System a owl:Class ;
+    rdfs:label "System"@de,
+        "System"@en ;
+    skos:definition "An identifiable entity with a boundary, made of components."@en .
+

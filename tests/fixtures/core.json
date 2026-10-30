@@ -1,0 +1,478 @@
+{
+  "format": "simple-ontology/1",
+  "metadata": {
+    "title": "Example Core Ontology",
+    "titleLang": "",
+    "description": "A fictional upper ontology for the test suite.",
+    "descriptionLang": "",
+    "prefix": "core",
+    "defaultPrefix": "",
+    "ontoIRI": "https://example.org/onto/core/",
+    "versionInfo": "0.4.0",
+    "versionIRI": "",
+    "createdOn": "2024-08-27",
+    "license": "",
+    "prefixes": [
+      "rdf=http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+      "rdfs=http://www.w3.org/2000/01/rdf-schema#",
+      "owl=http://www.w3.org/2002/07/owl#",
+      "xsd=http://www.w3.org/2001/XMLSchema#",
+      "skos=http://www.w3.org/2004/02/skos/core#",
+      "dcterms=http://purl.org/dc/terms/"
+    ],
+    "externalPrefixes": [],
+    "importsOnto": [],
+    "createdBy": [
+      "Jane Doe",
+      "John Roe"
+    ],
+    "contributedBy": [
+      "Alex Poe"
+    ],
+    "seeAlso": [],
+    "annotations": []
+  },
+  "classes": [
+    {
+      "id": "core:System",
+      "label_en": "System",
+      "label_de": "System",
+      "definition_en": "An identifiable entity with a boundary, made of components.",
+      "definition_de": "",
+      "parent": [],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "core:Component",
+      "label_en": "Component",
+      "label_de": "Komponente",
+      "definition_en": "A part of a system.",
+      "definition_de": "",
+      "parent": [],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "core:Space",
+      "label_en": "Space",
+      "label_de": "Raum",
+      "definition_en": "A delimited region that systems can occupy.",
+      "definition_de": "",
+      "parent": [],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "core:TemporalReference",
+      "label_en": "Temporal Reference",
+      "label_de": "Zeitbezug",
+      "definition_en": "A point or interval in time.",
+      "definition_de": "",
+      "parent": [],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "core:Unit",
+      "label_en": "Unit",
+      "label_de": "Einheit",
+      "definition_en": "A unit of measurement.",
+      "definition_de": "",
+      "parent": [],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "core:Process",
+      "label_en": "Process",
+      "label_de": "Prozess",
+      "definition_en": "Something that happens over time.",
+      "definition_de": "",
+      "parent": [],
+      "disjointWith": [
+        "core:System"
+      ],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "core:SpatialRepresentation",
+      "label_en": "Spatial Representation",
+      "label_de": "Räumliche Darstellung",
+      "definition_en": "A geometric representation of a space.",
+      "definition_de": "",
+      "parent": [],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "core:RepresentationCharacteristic",
+      "label_en": "Representation Characteristic",
+      "label_de": "Darstellungsmerkmal",
+      "definition_en": "A property of a representation.",
+      "definition_de": "",
+      "parent": [],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "core:StaticCharacteristic",
+      "label_en": "Static Characteristic",
+      "label_de": "Statisches Merkmal",
+      "definition_en": "A characteristic that does not change.",
+      "definition_de": "",
+      "parent": [
+        "core:RepresentationCharacteristic"
+      ],
+      "disjointWith": [
+        "core:DynamicCharacteristic"
+      ],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "core:DynamicCharacteristic",
+      "label_en": "Dynamic Characteristic",
+      "label_de": "Dynamisches Merkmal",
+      "definition_en": "A characteristic that changes over time.",
+      "definition_de": "",
+      "parent": [
+        "core:RepresentationCharacteristic"
+      ],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "core:Measurement",
+      "label_en": "Measurement",
+      "label_de": "Messung",
+      "definition_en": "A measured value with a unit.",
+      "definition_de": "",
+      "parent": [],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    }
+  ],
+  "object_properties": [
+    {
+      "id": "core:hasComponent",
+      "label_en": "has component",
+      "label_de": "hat Komponente",
+      "definition_en": "Relates a system to its parts.",
+      "definition_de": "",
+      "inverseOf": "core:isComponentOf",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [
+        "core:System"
+      ],
+      "range": [
+        "core:Component"
+      ],
+      "parent": [],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "chains": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "core:isComponentOf",
+      "label_en": "is component of",
+      "label_de": "ist Komponente von",
+      "definition_en": "Relates a part to its system.",
+      "definition_de": "",
+      "inverseOf": "",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [
+        "core:Component"
+      ],
+      "range": [
+        "core:System"
+      ],
+      "parent": [],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "chains": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "core:locatedIn",
+      "label_en": "located in",
+      "label_de": "befindet sich in",
+      "definition_en": "Relates a system to the space it occupies.",
+      "definition_de": "",
+      "inverseOf": "",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [
+        "core:System"
+      ],
+      "range": [
+        "core:Space"
+      ],
+      "parent": [],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "chains": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "core:hasSubspace",
+      "label_en": "has subspace",
+      "label_de": "hat Teilraum",
+      "definition_en": "Relates a space to a space inside it.",
+      "definition_de": "",
+      "inverseOf": "",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [
+        "core:Space"
+      ],
+      "range": [
+        "core:Space"
+      ],
+      "parent": [],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "chains": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "core:hasUnit",
+      "label_en": "has unit",
+      "label_de": "hat Einheit",
+      "definition_en": "Relates a measurement to its unit.",
+      "definition_de": "",
+      "inverseOf": "",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [
+        "core:Measurement"
+      ],
+      "range": [
+        "core:Unit"
+      ],
+      "parent": [],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "chains": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "core:hasTemporalReference",
+      "label_en": "has temporal reference",
+      "label_de": "hat Zeitbezug",
+      "definition_en": "Relates a measurement to when it was taken.",
+      "definition_de": "",
+      "inverseOf": "",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [
+        "core:Measurement"
+      ],
+      "range": [
+        "core:TemporalReference"
+      ],
+      "parent": [],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "chains": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "core:hasSpatialRepresentation",
+      "label_en": "has spatial representation",
+      "label_de": "hat räumliche Darstellung",
+      "definition_en": "Relates a space to its geometry.",
+      "definition_de": "",
+      "inverseOf": "",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [
+        "core:Space"
+      ],
+      "range": [
+        "core:SpatialRepresentation"
+      ],
+      "parent": [],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "chains": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "core:hasRepresentationCharacteristic",
+      "label_en": "has representation characteristic",
+      "label_de": "hat Darstellungsmerkmal",
+      "definition_en": "Relates a representation to its characteristics.",
+      "definition_de": "",
+      "inverseOf": "",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [
+        "core:SpatialRepresentation"
+      ],
+      "range": [
+        "core:RepresentationCharacteristic"
+      ],
+      "parent": [],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "chains": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "core:hasMeasurement",
+      "label_en": "has measurement",
+      "label_de": "hat Messung",
+      "definition_en": "Relates a system to a measurement of it.",
+      "definition_de": "",
+      "inverseOf": "",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [
+        "core:System"
+      ],
+      "range": [
+        "core:Measurement"
+      ],
+      "parent": [],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "chains": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    }
+  ],
+  "data_properties": [
+    {
+      "id": "core:value",
+      "label_en": "value",
+      "label_de": "Wert",
+      "definition_en": "The numeric value of a measurement.",
+      "definition_de": "",
+      "range_datatype": "xsd:decimal",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [
+        "core:Measurement"
+      ],
+      "parent": [],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "core:name",
+      "label_en": "name",
+      "label_de": "Name",
+      "definition_en": "A human-readable name.",
+      "definition_de": "",
+      "range_datatype": "xsd:string",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [],
+      "parent": [],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "core:timestamp",
+      "label_en": "timestamp",
+      "label_de": "Zeitstempel",
+      "definition_en": "When something happened.",
+      "definition_de": "",
+      "range_datatype": "xsd:dateTime",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [
+        "core:TemporalReference"
+      ],
+      "parent": [],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    }
+  ],
+  "restrictions": [
+    {
+      "class_id": "core:SpatialRepresentation",
+      "property": "core:hasRepresentationCharacteristic",
+      "constraint": "owl:allValuesFrom",
+      "value": "core:StaticCharacteristic",
+      "onClass": "",
+      "onDataRange": ""
+    }
+  ],
+  "annotation_properties": [],
+  "datatypes": []
+}

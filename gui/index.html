@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simple Ontology Canvas</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7.5 6h9M6.3 8.2l4.4 7.6M17.7 8.2l-4.4 7.6"/></svg>
+      <span>Simple Ontology Canvas</span>
+    </div>
+    <button type="button" id="ontology-btn" class="onto-btn" title="Ontology settings">
+      <span id="onto-title">Untitled ontology</span>
+      <span id="onto-sub" class="mono muted"></span>
+    </button>
+    <div class="group">
+      <button type="button" class="icon-btn" id="undo-btn" aria-label="Undo" title="Undo (Ctrl+Z)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
+      <button type="button" class="icon-btn" id="redo-btn" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
+    </div>
+    <div class="spacer"></div>
+    <span id="save-status" class="muted small"></span>
+    <button type="button" class="btn" id="new-btn">New</button>
+    <button type="button" class="btn" id="open-btn" title="Open JSON (Ctrl+O)">Open JSON</button>
+    <button type="button" class="btn" id="save-btn" title="Save JSON (Ctrl+S)">Save JSON</button>
+    <button type="button" class="btn primary" id="ttl-btn" title="Export Turtle via the local server">Export TTL</button>
+    <button type="button" class="btn" id="bundle-btn" title="Export all open ontologies with a local import catalog">Export bundle</button>
+    <input type="file" id="file-input" accept=".json,.ttl,.owl,.rdf,.xml,.nt,.n3,.jsonld,application/json,text/turtle" hidden>
+  </header>
+  <nav id="tabs" class="tabs" role="tablist" aria-label="Open ontologies"></nav>
+
+  <div class="body">
+    <aside class="sidebar" aria-label="Terms">
+      <div class="sidebar-search">
+        <label for="search" class="sr-only">Search terms</label>
+        <input id="search" type="search" placeholder="Search terms" autocomplete="off">
+      </div>
+      <div id="term-lists"></div>
+    </aside>
+
+    <main id="canvas" class="canvas" tabindex="0" aria-label="Ontology canvas">
+      <div id="world" class="world">
+        <svg id="edges" class="edges" width="1" height="1">
+          <defs>
+            <marker id="m-sub" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1L11 6L1 11Z" class="mk-sub"/></marker>
+            <marker id="m-op" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10Z" class="mk-op"/></marker>
+            <marker id="m-op-sel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10Z" class="mk-op-sel"/></marker>
+            <marker id="m-rs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10Z" class="mk-rs"/></marker>
+          </defs>
+          <g id="edge-layer"></g>
+          <path id="temp-edge" class="temp-edge" d="" />
+        </svg>
+        <div id="labels"></div>
+        <div id="nodes"></div>
+      </div>
+
+      <div class="legend" id="legend" role="group" aria-label="Show or hide line types"></div>
+      <div id="viewbar" class="viewbar" hidden></div>
+      <section id="metrics" class="metrics" aria-label="Ontology metrics"></section>
+
+      <div id="hint" class="hint">Double-click to add a class · drag a class's blue handle onto another class to connect</div>
+
+      <div class="toolbar" role="toolbar" aria-label="Canvas tools">
+        <button type="button" class="tool" id="tool-add" aria-label="Add class" title="Add class (A)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 9v6M9 12h6"/></svg></button>
+        <button type="button" class="tool" id="tool-op" aria-label="Add object property" title="Add object property without domain/range"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 17L17 7"/></svg></button>
+        <button type="button" class="tool" id="tool-focus" aria-label="Focus on selection" title="Focus on the selected class (.)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+        <button type="button" class="tool" id="tool-layout" aria-label="Auto layout" title="Auto layout (L)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></svg></button>
+      </div>
+
+      <div class="zoombar">
+        <button type="button" class="tool small" id="zoom-out" aria-label="Zoom out">−</button>
+        <span id="zoom-label">100%</span>
+        <button type="button" class="tool small" id="zoom-in" aria-label="Zoom in">+</button>
+        <button type="button" class="tool small" id="zoom-fit" aria-label="Fit to screen" title="Fit (F)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      </div>
+
+      <div id="connect-menu" class="menu" role="menu" hidden></div>
+    </main>
+
+    <aside id="inspector" class="inspector" aria-label="Inspector"></aside>
+  </div>
+
+  <footer class="statusbar">
+    <button type="button" id="problems-btn" class="problems-btn"><span id="problems-dot" class="dot"></span><span id="problems-text"></span></button>
+    <span id="counts" class="muted"></span>
+    <span class="spacer"></span>
+    <span class="muted">Ctrl+Z undo · Del delete · Esc deselect</span>
+  </footer>
+  <div id="problems-panel" class="problems-panel" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</div>
+<datalist id="dl-classes"></datalist>
+<datalist id="dl-props"></datalist>
+<datalist id="dl-ops"></datalist>
+<datalist id="dl-dps"></datalist>
+<datalist id="dl-annprops"></datalist>
+<datalist id="dl-datatypes"></datalist>
+<script src="open-imports.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

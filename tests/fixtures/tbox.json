@@ -1,0 +1,473 @@
+{
+  "format": "simple-ontology/1",
+  "metadata": {
+    "title": "Example Building Ontology",
+    "titleLang": "",
+    "description": "A fictional building ontology for the test suite; it imports the example core.",
+    "descriptionLang": "",
+    "prefix": "",
+    "defaultPrefix": "bldg",
+    "ontoIRI": "https://example.org/onto/bldg/",
+    "versionInfo": "0.2.0",
+    "versionIRI": "",
+    "createdOn": "2025-01-14",
+    "license": "",
+    "prefixes": [
+      "bldg=https://example.org/onto/bldg/",
+      "core=https://example.org/onto/core/",
+      "qudt=http://qudt.org/schema/qudt/",
+      "rdf=http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+      "rdfs=http://www.w3.org/2000/01/rdf-schema#",
+      "owl=http://www.w3.org/2002/07/owl#",
+      "xsd=http://www.w3.org/2001/XMLSchema#",
+      "skos=http://www.w3.org/2004/02/skos/core#",
+      "dcterms=http://purl.org/dc/terms/"
+    ],
+    "externalPrefixes": [],
+    "importsOnto": [
+      "https://example.org/onto/core/"
+    ],
+    "createdBy": [
+      "Jane Doe"
+    ],
+    "contributedBy": [
+      "Alex Poe"
+    ],
+    "seeAlso": [],
+    "annotations": []
+  },
+  "classes": [
+    {
+      "id": "bldg:Building",
+      "label_en": "Building",
+      "label_de": "Gebäude",
+      "definition_en": "A structure with a roof and walls.",
+      "definition_de": "Ein Bauwerk mit Dach und Wänden.",
+      "parent": [
+        "core:System"
+      ],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "bldg:Site",
+      "label_en": "Site",
+      "label_de": "Grundstück",
+      "definition_en": "The land a building stands on.",
+      "definition_de": "",
+      "parent": [
+        "core:Space"
+      ],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "bldg:Storey",
+      "label_en": "Storey",
+      "label_de": "Geschoss",
+      "definition_en": "A horizontal level of a building.",
+      "definition_de": "",
+      "parent": [
+        "core:Space"
+      ],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "bldg:Room",
+      "label_en": "Room",
+      "label_de": "Raum",
+      "definition_en": "A space enclosed by walls.",
+      "definition_de": "",
+      "parent": [
+        "core:Space"
+      ],
+      "disjointWith": [
+        "bldg:Storey"
+      ],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "bldg:Zone",
+      "label_en": "Zone",
+      "label_de": "Zone",
+      "definition_en": "A group of spaces with shared conditions.",
+      "definition_de": "",
+      "parent": [
+        "core:Space"
+      ],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "bldg:Element",
+      "label_en": "Building Element",
+      "label_de": "Bauteil",
+      "definition_en": "A physical part of a building.",
+      "definition_de": "",
+      "parent": [
+        "core:Component"
+      ],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "bldg:Wall",
+      "label_en": "Wall",
+      "label_de": "Wand",
+      "definition_en": "A vertical element that encloses a space.",
+      "definition_de": "",
+      "parent": [
+        "bldg:Element"
+      ],
+      "disjointWith": [
+        "bldg:Window",
+        "bldg:Door"
+      ],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "bldg:Window",
+      "label_en": "Window",
+      "label_de": "Fenster",
+      "definition_en": "An opening that lets in light.",
+      "definition_de": "",
+      "parent": [
+        "bldg:Element"
+      ],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "bldg:Door",
+      "label_en": "Door",
+      "label_de": "Tür",
+      "definition_en": "An opening for passage.",
+      "definition_de": "",
+      "parent": [
+        "bldg:Element"
+      ],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "bldg:Slab",
+      "label_en": "Slab",
+      "label_de": "Decke",
+      "definition_en": "A horizontal element between storeys.",
+      "definition_de": "",
+      "parent": [
+        "bldg:Element"
+      ],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "bldg:Roof",
+      "label_en": "Roof",
+      "label_de": "Dach",
+      "definition_en": "The element that covers a building.",
+      "definition_de": "",
+      "parent": [
+        "bldg:Element"
+      ],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "bldg:Device",
+      "label_en": "Device",
+      "label_de": "Gerät",
+      "definition_en": "A technical device installed in a building.",
+      "definition_de": "",
+      "parent": [
+        "core:Component"
+      ],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "bldg:Sensor",
+      "label_en": "Sensor",
+      "label_de": "Sensor",
+      "definition_en": "A device that measures a quantity.",
+      "definition_de": "",
+      "parent": [
+        "bldg:Device"
+      ],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "bldg:Meter",
+      "label_en": "Meter",
+      "label_de": "Zähler",
+      "definition_en": "A sensor that counts consumption.",
+      "definition_de": "",
+      "parent": [
+        "bldg:Sensor"
+      ],
+      "disjointWith": [],
+      "equivalentTo": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    }
+  ],
+  "object_properties": [
+    {
+      "id": "bldg:hasStorey",
+      "label_en": "has storey",
+      "label_de": "hat Geschoss",
+      "definition_en": "Relates a building to its storeys.",
+      "definition_de": "",
+      "inverseOf": "bldg:isStoreyOf",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [
+        "bldg:Building"
+      ],
+      "range": [
+        "bldg:Storey"
+      ],
+      "parent": [
+        "core:hasComponent"
+      ],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "chains": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "bldg:isStoreyOf",
+      "label_en": "is storey of",
+      "label_de": "ist Geschoss von",
+      "definition_en": "Relates a storey to its building.",
+      "definition_de": "",
+      "inverseOf": "",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [
+        "bldg:Storey"
+      ],
+      "range": [
+        "bldg:Building"
+      ],
+      "parent": [],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "chains": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "bldg:hasRoom",
+      "label_en": "has room",
+      "label_de": "hat Raum",
+      "definition_en": "Relates a storey to a room on it.",
+      "definition_de": "",
+      "inverseOf": "",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [
+        "bldg:Storey"
+      ],
+      "range": [
+        "bldg:Room"
+      ],
+      "parent": [
+        "core:hasSubspace"
+      ],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "chains": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "bldg:hasElement",
+      "label_en": "has element",
+      "label_de": "hat Bauteil",
+      "definition_en": "Relates a space to an element bounding it.",
+      "definition_de": "",
+      "inverseOf": "",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [
+        "core:Space"
+      ],
+      "range": [
+        "bldg:Element"
+      ],
+      "parent": [],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "chains": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "bldg:servesZone",
+      "label_en": "serves zone",
+      "label_de": "versorgt Zone",
+      "definition_en": "Relates a device to the zone it serves.",
+      "definition_de": "",
+      "inverseOf": "",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [
+        "bldg:Device"
+      ],
+      "range": [
+        "bldg:Zone"
+      ],
+      "parent": [],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "chains": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "bldg:hasQuantityKind",
+      "label_en": "has quantity kind",
+      "label_de": "hat Größenart",
+      "definition_en": "Relates a sensor to the kind of quantity it measures.",
+      "definition_de": "",
+      "inverseOf": "",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [
+        "bldg:Sensor"
+      ],
+      "range": [
+        "qudt:QuantityKind"
+      ],
+      "parent": [],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "chains": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    }
+  ],
+  "data_properties": [
+    {
+      "id": "bldg:area",
+      "label_en": "area",
+      "label_de": "Fläche",
+      "definition_en": "The floor area in square metres.",
+      "definition_de": "",
+      "range_datatype": "xsd:decimal",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [
+        "bldg:Room"
+      ],
+      "parent": [],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "bldg:height",
+      "label_en": "height",
+      "label_de": "Höhe",
+      "definition_en": "The height of a storey in metres.",
+      "definition_de": "",
+      "range_datatype": "xsd:decimal",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [
+        "bldg:Storey"
+      ],
+      "parent": [],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    },
+    {
+      "id": "bldg:serialNumber",
+      "label_en": "serial number",
+      "label_de": "Seriennummer",
+      "definition_en": "The serial number of a device.",
+      "definition_de": "",
+      "range_datatype": "xsd:string",
+      "domain_mode": "",
+      "range_mode": "",
+      "domain": [
+        "bldg:Device"
+      ],
+      "parent": [
+        "core:name"
+      ],
+      "characteristics": [],
+      "equivalentTo": [],
+      "disjointWith": [],
+      "seeAlso": [],
+      "deprecated": "",
+      "annotations": []
+    }
+  ],
+  "restrictions": [],
+  "annotation_properties": [],
+  "datatypes": []
+}

@@ -1,0 +1,174 @@
+@prefix bldg: <https://example.org/onto/bldg/> .
+@prefix core: <https://example.org/onto/core/> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix qudt: <http://qudt.org/schema/qudt/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+bldg: a owl:Ontology ;
+    dcterms:contributor "Alex Poe" ;
+    dcterms:created "2025-01-14"^^xsd:date ;
+    dcterms:creator "Jane Doe" ;
+    dcterms:description "A fictional building ontology for the test suite; it imports the example core." ;
+    dcterms:title "Example Building Ontology" ;
+    owl:imports core: ;
+    owl:versionIRI bldg:0.2.0 ;
+    owl:versionInfo "0.2.0" .
+
+bldg:Meter a owl:Class ;
+    rdfs:label "Zähler"@de,
+        "Meter"@en ;
+    rdfs:subClassOf bldg:Sensor ;
+    skos:definition "A sensor that counts consumption."@en .
+
+bldg:Roof a owl:Class ;
+    rdfs:label "Dach"@de,
+        "Roof"@en ;
+    rdfs:subClassOf bldg:Element ;
+    skos:definition "The element that covers a building."@en .
+
+bldg:Site a owl:Class ;
+    rdfs:label "Grundstück"@de,
+        "Site"@en ;
+    rdfs:subClassOf core:Space ;
+    skos:definition "The land a building stands on."@en .
+
+bldg:Slab a owl:Class ;
+    rdfs:label "Decke"@de,
+        "Slab"@en ;
+    rdfs:subClassOf bldg:Element ;
+    skos:definition "A horizontal element between storeys."@en .
+
+bldg:Wall a owl:Class ;
+    rdfs:label "Wand"@de,
+        "Wall"@en ;
+    rdfs:subClassOf bldg:Element ;
+    owl:disjointWith bldg:Door,
+        bldg:Window ;
+    skos:definition "A vertical element that encloses a space."@en .
+
+bldg:area a owl:DatatypeProperty ;
+    rdfs:label "Fläche"@de,
+        "area"@en ;
+    rdfs:domain bldg:Room ;
+    rdfs:range xsd:decimal ;
+    skos:definition "The floor area in square metres."@en .
+
+bldg:hasElement a owl:ObjectProperty ;
+    rdfs:label "hat Bauteil"@de,
+        "has element"@en ;
+    rdfs:domain core:Space ;
+    rdfs:range bldg:Element ;
+    skos:definition "Relates a space to an element bounding it."@en .
+
+bldg:hasQuantityKind a owl:ObjectProperty ;
+    rdfs:label "hat Größenart"@de,
+        "has quantity kind"@en ;
+    rdfs:domain bldg:Sensor ;
+    rdfs:range qudt:QuantityKind ;
+    skos:definition "Relates a sensor to the kind of quantity it measures."@en .
+
+bldg:hasRoom a owl:ObjectProperty ;
+    rdfs:label "hat Raum"@de,
+        "has room"@en ;
+    rdfs:domain bldg:Storey ;
+    rdfs:range bldg:Room ;
+    rdfs:subPropertyOf core:hasSubspace ;
+    skos:definition "Relates a storey to a room on it."@en .
+
+bldg:hasStorey a owl:ObjectProperty ;
+    rdfs:label "hat Geschoss"@de,
+        "has storey"@en ;
+    rdfs:domain bldg:Building ;
+    rdfs:range bldg:Storey ;
+    rdfs:subPropertyOf core:hasComponent ;
+    owl:inverseOf bldg:isStoreyOf ;
+    skos:definition "Relates a building to its storeys."@en .
+
+bldg:height a owl:DatatypeProperty ;
+    rdfs:label "Höhe"@de,
+        "height"@en ;
+    rdfs:domain bldg:Storey ;
+    rdfs:range xsd:decimal ;
+    skos:definition "The height of a storey in metres."@en .
+
+bldg:serialNumber a owl:DatatypeProperty ;
+    rdfs:label "Seriennummer"@de,
+        "serial number"@en ;
+    rdfs:domain bldg:Device ;
+    rdfs:range xsd:string ;
+    rdfs:subPropertyOf core:name ;
+    skos:definition "The serial number of a device."@en .
+
+bldg:servesZone a owl:ObjectProperty ;
+    rdfs:label "versorgt Zone"@de,
+        "serves zone"@en ;
+    rdfs:domain bldg:Device ;
+    rdfs:range bldg:Zone ;
+    skos:definition "Relates a device to the zone it serves."@en .
+
+bldg:Door a owl:Class ;
+    rdfs:label "Tür"@de,
+        "Door"@en ;
+    rdfs:subClassOf bldg:Element ;
+    skos:definition "An opening for passage."@en .
+
+bldg:Window a owl:Class ;
+    rdfs:label "Fenster"@de,
+        "Window"@en ;
+    rdfs:subClassOf bldg:Element ;
+    skos:definition "An opening that lets in light."@en .
+
+bldg:Zone a owl:Class ;
+    rdfs:label "Zone"@de,
+        "Zone"@en ;
+    rdfs:subClassOf core:Space ;
+    skos:definition "A group of spaces with shared conditions."@en .
+
+bldg:isStoreyOf a owl:ObjectProperty ;
+    rdfs:label "ist Geschoss von"@de,
+        "is storey of"@en ;
+    rdfs:domain bldg:Storey ;
+    rdfs:range bldg:Building ;
+    skos:definition "Relates a storey to its building."@en .
+
+bldg:Building a owl:Class ;
+    rdfs:label "Gebäude"@de,
+        "Building"@en ;
+    rdfs:subClassOf core:System ;
+    skos:definition "Ein Bauwerk mit Dach und Wänden."@de,
+        "A structure with a roof and walls."@en .
+
+bldg:Room a owl:Class ;
+    rdfs:label "Raum"@de,
+        "Room"@en ;
+    rdfs:subClassOf core:Space ;
+    owl:disjointWith bldg:Storey ;
+    skos:definition "A space enclosed by walls."@en .
+
+bldg:Sensor a owl:Class ;
+    rdfs:label "Sensor"@de,
+        "Sensor"@en ;
+    rdfs:subClassOf bldg:Device ;
+    skos:definition "A device that measures a quantity."@en .
+
+bldg:Device a owl:Class ;
+    rdfs:label "Gerät"@de,
+        "Device"@en ;
+    rdfs:subClassOf core:Component ;
+    skos:definition "A technical device installed in a building."@en .
+
+bldg:Storey a owl:Class ;
+    rdfs:label "Geschoss"@de,
+        "Storey"@en ;
+    rdfs:subClassOf core:Space ;
+    skos:definition "A horizontal level of a building."@en .
+
+bldg:Element a owl:Class ;
+    rdfs:label "Bauteil"@de,
+        "Building Element"@en ;
+    rdfs:subClassOf core:Component ;
+    skos:definition "A physical part of a building."@en .
+
