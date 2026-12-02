@@ -1,6 +1,6 @@
 ---
 name: simple-ontology-generator
-description: Generate and validate an OWL ontology (TBox) from a JSON project or a filled Excel workbook (classes, object/data/annotation properties, restrictions, annotations), convert a workbook to a JSON project, or import an existing ontology (TTL, OWL/RDF, N-Triples, JSON-LD) into a JSON project. Use when a user supplies an ontology project or spreadsheet and wants Turtle/RDF output, wants to start a new ontology from a template, or wants an ontology turned into an editable project.
+description: Generate and validate an OWL ontology (TBox) and its SHACL shapes from a JSON project or a filled Excel workbook (classes, object/data/annotation properties, restrictions, annotations, node shapes and property shapes), convert a workbook to a JSON project, or import an existing ontology or SHACL shapes file (TTL, OWL/RDF, N-Triples, JSON-LD) into a JSON project. Use when a user supplies an ontology project or spreadsheet and wants Turtle/RDF output, wants SHACL shapes written from a table, wants to start a new ontology from a template, or wants an ontology turned into an editable project.
 ---
 
 # Simple ontology generator
@@ -16,9 +16,9 @@ The input and output file types decide the action:
 
 | Input | Output | Result |
 |---|---|---|
-| `.xlsx` / `.json` | `.ttl` (or another rdflib format via `--format`) | generate the ontology |
-| `.xlsx` | `.json` | convert a workbook into a JSON project |
-| `.ttl`, `.owl`, `.rdf`, `.xml`, `.nt`, `.n3`, `.jsonld` | `.json` | import an ontology into a JSON project |
+| `.xlsx` / `.json` | `.ttl` (or another rdflib format via `--format`) | generate the ontology, with its SHACL shapes if the project has any |
+| `.xlsx` | `.json` | convert a workbook into a JSON project (shape sheets included) |
+| `.ttl`, `.owl`, `.rdf`, `.xml`, `.nt`, `.n3`, `.jsonld` | `.json` | import an ontology and its SHACL shapes into a JSON project |
 
 ## Workflow
 
@@ -39,8 +39,8 @@ The input and output file types decide the action:
    accepts a `.json` output). The script refuses to overwrite an existing file; add
    `--force` only when the user wants it replaced. If `uv` needs to download
    dependencies or write outside the sandbox, use the normal approval mechanism.
-   With `pandas`, `openpyxl` and `rdflib` installed, `python <skill-dir>/scripts/generate.py ...`
-   works too.
+   With `pandas`, `openpyxl`, `rdflib` and (for `--validate-data`) `pyshacl`
+   installed, `python <skill-dir>/scripts/generate.py ...` works too.
 3. Report the output path (and, for an ontology, the triple count printed as
    `Wrote <path> (N triples)`), and the messages on stderr:
    - `error`s name the sheet and row (e.g. `classes row 12: Unknown prefix 'qudt'`);
@@ -52,6 +52,57 @@ The input and output file types decide the action:
 
 The output is serialized and parsed back before it is written atomically, so a
 failed run never leaves a broken file.
+
+## SHACL shapes
+
+A JSON project **or a workbook** may also hold SHACL shapes in two optional
+sheets, `node_shapes` and `property_shapes` (columns and checks: "SHACL shapes"
+in [references/project-format.md](references/project-format.md)). They are
+written as `sh:NodeShape` / `sh:PropertyShape` into the same Turtle output,
+and converting the workbook to JSON or importing an RDF file keeps them.
+
+- One `node_shapes` row per node shape: `id` and its targets, e.g.
+  `targetClass` = `ex:Room`. Its `property` column lists shared property
+  shapes by id (`;`-separated in a cell).
+- One `property_shapes` row per constraint on one property (`path`, required
+  in every row; a workbook's sheet needs the column). A row without an `id` is
+  inline: its `shape` column names the node shape it belongs to. A row with an
+  `id` is shared: node shapes list it in their `property` column.
+- Values in `targetNode`, `in`, `hasValue` and the four range columns are
+  `"quoted text"`, `"text"@en`, `"2020-01-01"^^xsd:date`, numbers,
+  `true`/`false`, CURIEs or `<IRI>`s. Text must be quoted; in a cell, `;`
+  separates values outside quotes (`"a; b"; "c"` is two values).
+- Language-tagged texts go in columns such as `name_en`, `description_de` or
+  `message_en`; the message replaces a validator's generic result text.
+
+Errors and warnings name the sheet and row like the other sheets (e.g.
+`property_shapes row 3: path: 'ex:Room' is a class, not a property`).
+
+### Validate instance data against the shapes
+
+When the user has instance data (an ABox file) and asks whether it fits the
+shapes, add `--validate-data` to the generate command:
+
+```bash
+uv run <skill-dir>/scripts/generate.py <project.xlsx|.json> <output.ttl> --validate-data <data.ttl>
+```
+
+- The input must be the JSON project or workbook with the shapes; the output
+  is written as usual (use an output the user wants, or `--force` to replace
+  one they agreed to replace).
+- The data file may be `.ttl`, `.nt`, `.n3`, `.jsonld`, `.rdf`, `.owl` or
+  `.xml`. Nothing is downloaded: `owl:imports` are not followed.
+- By default the ontology is added to the data graph, so a target class also
+  reaches instances of its sub-classes. Pass `--data-only` only when the user
+  wants the file checked on its own.
+- Exit status `0`: the data conforms. `3`: it does not; stdout lists each result
+  as `severity: focus node path = value: message (constraint; sheet row N)`.
+  `1`: an error on stderr (bad data file, no shapes in the project); nothing is
+  written.
+
+Report the verdict and the counts, then group the results by shape row and
+explain what each shape expects. Fix the data or the shapes only as the user
+asks: a result can mean wrong data or a shape that is too strict.
 
 ## Domain, range and restrictions
 
@@ -92,9 +143,10 @@ a workbook:
   Copy one next to where the user wants it, fill it with the user's terms
   (each JSON row uses the keys shown in `example.json`), then generate as above.
 - `example.json` / `example.xlsx`: a small building ontology that uses every
-  sheet and column and builds without warnings. Read it to see how a value is
-  written (lists, unions, restrictions, annotations); do not copy its terms into
-  the user's ontology.
+  sheet and column and builds without warnings, including a node shape for
+  `ex:Room` with one shared and two inline property shapes. Read it to see how
+  a value is written (lists, unions, restrictions, annotations, shapes); do not
+  copy its terms into the user's ontology.
 
 Keys and columns follow
 [references/project-format.md](references/project-format.md); empty values,

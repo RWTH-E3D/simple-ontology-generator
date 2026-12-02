@@ -56,6 +56,8 @@ LISTS = {
     "available_owl_constraints": (SUPPORT, "owlConstraints"),
     "available_datatypes": (SUPPORT, "datatypes"),
     "available_characteristics": (SUPPORT, "characteristics"),
+    "available_node_shapes": ("node_shapes", "id"),
+    "available_property_shapes": ("property_shapes", "id"),
 }
 MODES = '"intersection,union"'
 BOOLEAN = '"true,false"'
@@ -76,9 +78,16 @@ DROPDOWNS = {
                         "parent": "available_data_property", "characteristics": '"owl:FunctionalProperty"',
                         "equivalentTo": "available_data_property", "disjointWith": "available_data_property"},
     "annotation_properties": {"parent": "available_annotation_property"},
+    "node_shapes": {"targetClass": "available_classes", "targetSubjectsOf": "available_property",
+                    "targetObjectsOf": "available_property", "property": "available_property_shapes"},
+    "property_shapes": {"shape": "available_node_shapes", "path": "available_property",
+                        "datatype": "available_datatypes", "class": "available_classes",
+                        "targetClass": "available_classes"},
 }
 STRICT = {"constraint": "available_owl_constraints", "domain_mode": MODES, "range_mode": MODES,
-          "deprecated": BOOLEAN}
+          "deprecated": BOOLEAN, "deactivated": BOOLEAN,
+          "severity": '"sh:Violation,sh:Warning,sh:Info"',
+          "nodeKind": '"sh:IRI,sh:BlankNode,sh:Literal,sh:BlankNodeOrIRI,sh:BlankNodeOrLiteral,sh:IRIOrLiteral"'}
 
 HEADER_FONT = Font(bold=True, color="FFFFFF")
 HEADER_FILL = PatternFill("solid", fgColor="305496")

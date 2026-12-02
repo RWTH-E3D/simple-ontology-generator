@@ -28,6 +28,11 @@ const COLUMNS = {
                     "equivalentTo", "disjointWith", "characteristics", ...EXTRA_ANN],
   annotation_properties: ["id", ...LANG_FIELDS, "parent", ...EXTRA_ANN],
   datatypes: ["id", ...LANG_FIELDS, ...EXTRA_ANN],
+  // SHACL shapes (docs/json-format.md, "SHACL shapes"); name/description/message columns are extra keys.
+  node_shapes: ["id", "targetClass", "targetNode", "targetSubjectsOf", "targetObjectsOf", "property", "severity", "deactivated"],
+  property_shapes: ["id", "shape", "path", "minCount", "maxCount", "datatype", "class", "nodeKind", "pattern", "flags",
+                    "minLength", "maxLength", "minInclusive", "maxInclusive", "minExclusive", "maxExclusive", "in", "hasValue",
+                    "targetClass", "targetNode", "targetSubjectsOf", "targetObjectsOf", "severity", "deactivated"],
 };
 const MULTI = {
   metadata: ["prefixes", "importsOnto", "createdBy", "contributedBy", "seeAlso", "annotations"],
@@ -37,7 +42,21 @@ const MULTI = {
   data_properties: ["domain", "parent", "equivalentTo", "disjointWith", "characteristics", "seeAlso", "annotations"],
   annotation_properties: ["parent", "seeAlso", "annotations"],
   datatypes: ["seeAlso", "annotations"],
+  node_shapes: ["targetClass", "targetNode", "targetSubjectsOf", "targetObjectsOf", "property"],
+  property_shapes: ["class", "in", "targetClass", "targetNode", "targetSubjectsOf", "targetObjectsOf"],
 };
+const SHAPE_SHEETS = ["node_shapes", "property_shapes"];
+// Shape text columns: <name> or <name>_<lang>.
+const SHAPE_TEXT_RE = /^(name|description|message)(?:_(.+))?$/;
+const SHAPE_TEXT_NAMES = ["name", "description", "message"];
+// Multi-valued shape columns that may hold quoted literals, so ';' inside quotes stays.
+const QUOTED_COLS = new Set(["in", "targetNode"]);
+const SHAPE_TARGETS = ["targetClass", "targetNode", "targetSubjectsOf", "targetObjectsOf"];
+const SEVERITIES = ["sh:Violation", "sh:Warning", "sh:Info"];
+const NODE_KINDS = [["sh:IRI", "IRI"], ["sh:Literal", "Literal"], ["sh:BlankNode", "Blank node"],
+  ["sh:BlankNodeOrIRI", "Blank node or IRI"], ["sh:BlankNodeOrLiteral", "Blank node or literal"], ["sh:IRIOrLiteral", "IRI or literal"]];
+const SHAPE_RANGES = [["minExclusive", "Greater than", ">"], ["maxExclusive", "Less than", "<"],
+  ["minInclusive", "At least", "≥"], ["maxInclusive", "At most", "≤"]];
 const LEGACY_RESTRICTION = ["OWL_restriction_Property", "OWL_restriction_constraint", "OWL_restriction_Class"];
 const TERM_SHEETS = ["classes", "object_properties", "data_properties", "annotation_properties", "datatypes"];
 const SHEET_KIND = { classes: "class", object_properties: "op", data_properties: "dp", annotation_properties: "ap", datatypes: "datatype" };
@@ -49,6 +68,7 @@ const BUILTIN_PREFIXES = {
   owl: "http://www.w3.org/2002/07/owl#",
   skos: "http://www.w3.org/2004/02/skos/core#",
   dcterms: "http://purl.org/dc/terms/",
+  sh: "http://www.w3.org/ns/shacl#",
 };
 const CONSTRAINTS = [
   { v: "owl:someValuesFrom", label: "some ∃", sym: "∃", kind: "class" },
@@ -248,6 +268,7 @@ function emptyProject() {
       versionIRI: "", seeAlso: [], annotations: [],
     },
     classes: [], restrictions: [], object_properties: [], data_properties: [], annotation_properties: [], datatypes: [],
+    node_shapes: [], property_shapes: [],
     layout: { nodes: {}, viewport: { x: 80, y: 80, zoom: 1 }, view: emptyView() },
   };
 }
@@ -257,11 +278,12 @@ function normRow(raw, sheet) {
   // Known columns first, in sheet order, then any extra keys untouched.
   const row = {};
   for (const col of COLUMNS[sheet]) {
-    row[col] = col === "annotations" ? splitQuoted(raw[col])
+    row[col] = col === "annotations" || (SHAPE_SHEETS.includes(sheet) && QUOTED_COLS.has(col)) ? splitQuoted(raw[col])
       : MULTI[sheet].includes(col) ? toList(raw[col]) : toText(raw[col]);
   }
   for (const [k, v] of Object.entries(raw)) {
     if (k in row) continue;
+    if (SHAPE_SHEETS.includes(sheet)) { row[k] = SHAPE_TEXT_RE.test(k) ? toText(v) : v; continue; }
     const m = sheet !== "metadata" && sheet !== "restrictions" && k.match(ANN_COL_RE);
     row[k] = !m ? v : ANN_MULTI.has(m[1]) ? toList(v) : toText(v);
   }
@@ -313,6 +335,11 @@ function normalize(raw) {
     if (!COLUMNS[sheet]) continue;
     p[sheet] = raw[sheet].map((r) => normRow(r, sheet));
   }
+  for (const sheet of SHAPE_SHEETS) {
+    if (raw[sheet] == null) continue;
+    if (!Array.isArray(raw[sheet])) throw new Error(`"${sheet}" must be a list of rows.`);
+    p[sheet] = raw[sheet].map((r) => normRow(r, sheet));
+  }
   const legacy = p.classes.flatMap((c) => migrateLegacyRestrictions(c));
   if (raw.restrictions != null && !Array.isArray(raw.restrictions)) throw new Error('"restrictions" must be a list of rows.');
   p.restrictions = [...legacy, ...(raw.restrictions || []).map((r) => normRow(r, "restrictions"))];
@@ -340,7 +367,7 @@ const restrictionBlank = (r) => !r.property && !r.value && !r.onClass && !r.onDa
 function exportedPrefixes(project = P) {
   const entries = [...(project.metadata.prefixes || [])];
   const bound = new Set(entries.map((e) => e.slice(0, Math.max(e.indexOf("="), 0)).trim()));
-  for (const prefix of ["rdf", "rdfs", "owl", "xsd", "skos", "dcterms"]) {
+  for (const prefix of ["rdf", "rdfs", "owl", "xsd", "skos", "dcterms", "sh"]) {
     if (!bound.has(prefix)) entries.push(`${prefix}=${BUILTIN_PREFIXES[prefix]}`);
   }
   return entries;
@@ -742,7 +769,115 @@ function lint() {
     }
     if (con.kind === "number" && nonSimple.has(r.property)) warn(`${label}: cardinality on a non-simple (transitive) property is not OWL 2 DL`, s);
   });
+  lintShapes({ err, warn, ref, asClass, asDatatype, kindOf, ns });
   return out;
+}
+
+/** "" or why a SHACL value cell is invalid: "text", "text"@lang, "x"^^dt, a number, true/false, a CURIE or <IRI>. */
+function shapeValueError(v, literalOnly) {
+  if (/^"/.test(v)) return /^"(?:[^"\\]|\\.)*"(@[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*|\^\^\S+)?$/.test(v) ? "" : `${v} is not a valid quoted literal`;
+  if (/^[+-]?(\d+|\d+\.\d*|\.\d+)$/.test(v) || /^(true|false)$/i.test(v)) return "";
+  if (literalOnly) return `expected a literal such as 0, 2.5 or "2020-01-01"^^xsd:date, got ${v}`;
+  if (v.startsWith("<") || v.includes(":")) return "";
+  return `"${v}" is neither a CURIE/IRI nor a literal; write text as "quoted"`;
+}
+const isCount = (v) => /^\d+$/.test(v);
+/** The node shape that owns an inline property shape, by its `shape` cell. */
+function ownerIndex(ps) { return ps.shape ? P.node_shapes.findIndex((n) => sameRef(n.id, ps.shape)) : -1; }
+/** Indexes of the property shapes a node shape uses: its inline ones and the shared ones it lists. */
+function shapeMembers(ni) {
+  const n = P.node_shapes[ni];
+  const out = [];
+  P.property_shapes.forEach((ps, i) => { if (ownerIndex(ps) === ni) out.push(i); });
+  for (const ref of n.property) {
+    const i = P.property_shapes.findIndex((ps) => ps.id && sameRef(ps.id, ref));
+    if (i >= 0 && !out.includes(i)) out.push(i);
+  }
+  return out;
+}
+/** Node shapes that list a shared property shape in their `property` column. */
+function shapeUsers(pi) {
+  const ps = P.property_shapes[pi];
+  return ps.id ? P.node_shapes.map((n, i) => ({ n, i })).filter(({ n }) => n.property.some((r) => sameRef(r, ps.id))) : [];
+}
+
+/** Live checks of the shape sheets, mirroring the generator's errors and warnings. */
+function lintShapes({ err, warn, ref, asClass, asDatatype, kindOf, ns }) {
+  const shapes = new Map();   // resolved IRI -> "node shape ex:A"
+  const asPath = (v, what, name, s) => {
+    if (!ref(v, what, name, s)) return;
+    const k = kindOf.get(v);
+    if (k === "class" || k === "datatype") err(`${name}: ${what} ${v} is a ${KIND_NAME[k]}, not a property`, s);
+    else if (isDatatype(v)) err(`${name}: ${what} ${v} is a datatype, not a property`, s);
+  };
+  const value = (v, what, name, s, literalOnly) => {
+    const e = shapeValueError(v, literalOnly);
+    if (e) err(`${name}: ${what}: ${e}`, s);
+    else if (!/^"|^[+-]?\.?\d|^(true|false)$/i.test(v)) ref(v, what, name, s);
+  };
+  const common = (t, name, s) => {
+    for (const v of t.targetClass) asClass(v, "targetClass", name, s);
+    for (const v of t.targetNode) value(v, "targetNode", name, s);
+    for (const v of [...t.targetSubjectsOf, ...t.targetObjectsOf]) asPath(v, "target property", name, s);
+    if (t.severity && !SEVERITIES.some((x) => sameRef(x, t.severity, ns))) err(`${name}: severity must be ${SEVERITIES.join(", ")}, got "${t.severity}"`, s);
+    if (t.deactivated && !/^(true|false)$/i.test(t.deactivated)) err(`${name}: deactivated must be true or false, got "${t.deactivated}"`, s);
+    for (const k of Object.keys(t)) {
+      const m = k.match(SHAPE_TEXT_RE);
+      if (m && m[2] && !LANG_RE.test(m[2])) err(`${name}: "${m[2]}" in column ${k} is not a language tag (e.g. en, de)`, s);
+    }
+    return SHAPE_TARGETS.some((c) => t[c].length);
+  };
+  const claim = (t, sheet, index, name, s) => {
+    if (!ref(t.id, "id", name, s)) return;
+    const key = resolveIri(t.id, ns);
+    const k = kindOf.get(t.id);
+    if (shapes.has(key)) err(`${t.id}: duplicate shape id (same IRI as the ${shapes.get(key)})`, s);
+    else if (k && k !== "class") err(`${t.id}: already used by a ${KIND_NAME[k]}; a shape can share its IRI only with a class`, s);
+    shapes.set(key, `${sheet === "node_shapes" ? "node shape" : "property shape"} ${t.id}`);
+  };
+  P.node_shapes.forEach((n, index) => {
+    const s = { kind: "ns", index };
+    const name = n.id || `node shape ${index + 1}`;
+    if (!n.id) err(`${name}: missing id`, s);
+    else claim(n, "node_shapes", index, name, s);
+  });
+  P.property_shapes.forEach((ps, index) => { if (ps.id) claim(ps, "property_shapes", index, ps.id, { kind: "ps", index }); });
+  const referenced = new Set();
+  P.node_shapes.forEach((n, index) => {
+    const s = { kind: "ns", index };
+    const name = n.id || `node shape ${index + 1}`;
+    const targeted = common(n, name, s);
+    for (const v of n.property) {
+      if (!P.property_shapes.some((ps) => ps.id && sameRef(ps.id, v, ns))) err(`${name}: property ${v} is not a shared property shape of this project`, s);
+      else referenced.add(resolveIri(v, ns));
+    }
+    if (n.id && !targeted && kindOf.get(n.id) !== "class") warn(`${name}: no target (instances of a class, nodes, subjects or objects of a property), so it checks nothing`, s);
+  });
+  P.property_shapes.forEach((ps, index) => {
+    const s = { kind: "ps", index };
+    const name = ps.id || `${ps.shape || "?"} › ${ps.path || "(no path)"}`;
+    if (ps.shape) {
+      if (ownerIndex(ps) < 0) err(`${name}: shape ${ps.shape} is not a node shape of this project`, s);
+    } else if (!ps.id) err(`${name}: a property constraint without an id needs its node shape`, s);
+    if (!ps.path) err(`${name}: path is missing`, s);
+    else asPath(ps.path, "path", name, s);
+    const targeted = common(ps, name, s);
+    if (ps.datatype) asDatatype(ps.datatype, "datatype", name, s);
+    for (const v of ps.class) asClass(v, "class", name, s);
+    if (ps.nodeKind && !NODE_KINDS.some(([v]) => sameRef(v, ps.nodeKind, ns))) err(`${name}: nodeKind must be one of ${NODE_KINDS.map(([v]) => v).join(", ")}`, s);
+    for (const c of ["minCount", "maxCount", "minLength", "maxLength"]) {
+      if (ps[c] && !isCount(ps[c])) err(`${name}: ${c} needs a non-negative integer, got "${ps[c]}"`, s);
+    }
+    for (const [c] of SHAPE_RANGES) if (ps[c]) value(ps[c], c, name, s, true);
+    if (ps.flags && !ps.pattern) err(`${name}: flags need a pattern`, s);
+    if (ps.flags && !/^[smixq]+$/.test(ps.flags)) err(`${name}: flags may only use the letters s, m, i, x, q`, s);
+    for (const v of ps.in) value(v, "in", name, s);
+    if (ps.hasValue) value(ps.hasValue, "hasValue", name, s);
+    for (const [lo, hi] of [["minCount", "maxCount"], ["minLength", "maxLength"]]) {
+      if (isCount(ps[lo]) && isCount(ps[hi]) && +ps[lo] > +ps[hi]) warn(`${name}: ${lo} ${ps[lo]} > ${hi} ${ps[hi]}; no value can conform`, s);
+    }
+    if (!ps.shape && ps.id && !referenced.has(resolveIri(ps.id, ns)) && !targeted) warn(`${name}: not used by a node shape and has no target, so it checks nothing`, s);
+  });
 }
 
 // ---------------------------------------------------------------- undo / change tracking
@@ -773,6 +908,7 @@ function redo() {
 function fixSelection() {
   if (!sel) return;
   if (sel.kind === "rs") { if (!P.restrictions[sel.r]) sel = null; return; }
+  if (sel.kind === "ns" || sel.kind === "ps") { if (!P[sel.kind === "ns" ? "node_shapes" : "property_shapes"][sel.index]) sel = null; return; }
   const sheet = KIND_SHEET[sel.kind] || (sel.kind === "sub" || sel.kind === "eq" ? "classes" : null);
   if (sheet && !P[sheet][sel.index]) sel = null;
 }
@@ -1103,6 +1239,7 @@ function render(opts = {}) {
   renderMetrics();
   applyViewport();
   renderSidebar(nodes);
+  renderShapesView();
   renderStatus();
   renderSaveStatus();
   renderDatalists();
@@ -1533,6 +1670,26 @@ function renderSidebar(nodes) {
     rows.forEach((t, i) => { if (!shown.has(i)) add(i, 0, t.parent.find((x) => ids.has(x)) || "", true); });  // parent cycles
   };
 
+  // SHACL shapes: first in the shapes view, last on the canvas.
+  const shapeMatch = (t) => !q || [t.id, t.path, ...Object.entries(t).filter(([k]) => SHAPE_TEXT_RE.test(k)).map(([, v]) => v)]
+    .some((v) => v && String(v).toLowerCase().includes(q));
+  const shapeLists = () => {
+    const head = (title, count, label, onAdd) => h("div", { class: "list-head" }, h("span", { class: "section-title", text: `${title} · ${count}` }),
+      h("button", { type: "button", class: "add-btn", "aria-label": label, title: label, onclick: onAdd, text: "+" }));
+    wrap.append(head("Node shapes", P.node_shapes.length, "Add node shape", () => addNodeShape()));
+    P.node_shapes.forEach((n, i) => {
+      if (shapeMatch(n)) wrap.append(item(n.id || "(no id)", sel && sel.kind === "ns" && sel.index === i, () => select({ kind: "ns", index: i }, true),
+        { bad: bad.has(`ns:${i}`), tag: String(shapeMembers(i).length), deprecated: /^true$/i.test(n.deactivated) }));
+    });
+    const shared = P.property_shapes.map((ps, i) => ({ ps, i })).filter(({ ps }) => ps.id || ownerIndex(ps) < 0);
+    wrap.append(head("Shared shapes", shared.length, "Add shared property shape", () => addSharedShape()));
+    for (const { ps, i } of shared) {
+      const uses = shapeUsers(i).length + (ownerIndex(ps) >= 0 ? 1 : 0);
+      if (shapeMatch(ps)) wrap.append(item(ps.id || `${ps.path || "(no path)"}`, sel && sel.kind === "ps" && sel.index === i, () => select({ kind: "ps", index: i }, true),
+        { bad: bad.has(`ps:${i}`), tag: `${uses} use${uses === 1 ? "" : "s"}` }));
+    }
+  };
+  if (mainView === "shapes") shapeLists();
   wrap.append(section("classes", "Classes", P.classes.length, "Add class", () => addClass()));
   tree("classes");
   for (const n of nodes) {
@@ -1550,6 +1707,7 @@ function renderSidebar(nodes) {
     if (match(t)) wrap.append(item(t.id || "(no id)", sel && sel.kind === "datatype" && sel.index === index,
       () => select({ kind: "datatype", index }, true), { bad: bad.has(`datatype:${index}`), deprecated: isDeprecated(t) }));
   });
+  if (mainView !== "shapes") shapeLists();
 }
 
 /** Ids below `id` in its sheet's hierarchy (all parents count). */
@@ -1606,7 +1764,8 @@ function renderStatus() {
     infos ? `${infos} info` : "",
     importNotes.length ? `${importNotes.length} import note${importNotes.length > 1 ? "s" : ""}` : "",
   ].filter(Boolean).join(" · ");
-  $("counts").textContent = `${P.classes.length} classes · ${P.object_properties.length} object properties · ${P.data_properties.length} data properties · ${P.datatypes.length} datatypes`;
+  $("counts").textContent = `${P.classes.length} classes · ${P.object_properties.length} object properties · ${P.data_properties.length} data properties · ${P.datatypes.length} datatypes`
+    + (P.node_shapes.length || P.property_shapes.length ? ` · ${P.node_shapes.length} node shape${P.node_shapes.length === 1 ? "" : "s"} · ${P.property_shapes.length} property shape${P.property_shapes.length === 1 ? "" : "s"}` : "");
   const m = P.metadata;
   $("onto-title").textContent = m.title || "Untitled ontology";
   $("onto-sub").textContent = [m.defaultPrefix && `${m.defaultPrefix}:`, m.versionInfo && `v${m.versionInfo}`].filter(Boolean).join(" · ");
@@ -1639,6 +1798,10 @@ function renderDatalists() {
   fill("dl-annprops", [...P.annotation_properties.map((p) => p.id), ...imported("ap"), ...COMMON_ANN_PROPS]);
   fill("dl-props", [...P.object_properties.map((p) => p.id), ...P.data_properties.map((p) => p.id), ...imported("op", "dp")]);
   fill("dl-datatypes", [...P.datatypes.map((t) => t.id), ...imported("datatype"), ...DATATYPES]);
+  fill("dl-preds", [...P.object_properties.map((p) => p.id), ...P.data_properties.map((p) => p.id), ...P.annotation_properties.map((p) => p.id),
+    ...imported("op", "dp", "ap"), "rdfs:label", "rdfs:comment", "skos:prefLabel", "rdf:type"]);
+  fill("dl-nodeshapes", P.node_shapes.map((n) => n.id));
+  fill("dl-propshapes", P.property_shapes.map((ps) => ps.id));
 }
 
 // ---------------------------------------------------------------- inspector
@@ -1717,7 +1880,7 @@ function chipsField(label, obj, key, opts = {}) {
   const fid = opts.f || key;
   const input = h("input", { "data-f": fid, list: opts.list, placeholder: opts.placeholder || "add…", spellcheck: "false", autocomplete: "off", "aria-label": `Add ${label}` });
   const add = () => {
-    const vals = toList(input.value);
+    const vals = opts.quoted ? splitQuoted(input.value) : toList(input.value);
     if (!vals.length) return;
     mutate(() => { obj[key] = [...obj[key], ...vals.filter((v) => !obj[key].includes(v))]; });
   };
@@ -1771,6 +1934,10 @@ function renameTerm(sheet, index, newId) {
     if (p.chains) p.chains = p.chains.map((ch) => chainLinks(ch).map((l) => (is(l) ? newId : l)).join(" o "));
   }
   for (const ap of P.annotation_properties) ap.parent = swap(ap.parent);
+  for (const t of [...P.node_shapes, ...P.property_shapes]) {
+    for (const c of [...SHAPE_TARGETS, "class", "in"]) if (t[c]) t[c] = swap(t[c]);
+    for (const c of ["path", "datatype", "hasValue"]) if (is(t[c])) t[c] = newId;
+  }
   for (const t of annotatedRows()) {
     t.seeAlso = swap(t.seeAlso);
     t.annotations = t.annotations.map((e) => {
@@ -1919,6 +2086,8 @@ function inspectorContent() {
   if (sel.kind === "ext") return extInspector(sel.id);
   if (sel.kind === "sub") return subInspector(sel);
   if (sel.kind === "eq") return eqInspector(sel);
+  if (sel.kind === "ns") return nsInspector(sel.index);
+  if (sel.kind === "ps") return psInspector(sel.index);
   return metadataInspector();
 }
 
@@ -2039,6 +2208,15 @@ function usages(id, exceptOwnRestrictions) {
   };
   for (const sheet of TERM_SHEETS) P[sheet].forEach((t, index) => annotated(t, t.id, { kind: SHEET_KIND[sheet], index }));
   annotated(P.metadata, "Ontology", null);
+  const shapeRoles = [["targetClass", "shape target"], ["targetSubjectsOf", "shape target"], ["targetObjectsOf", "shape target"],
+    ["path", "shape path"], ["class", "shape value class"], ["datatype", "shape datatype"]];
+  for (const [sheet, kind] of [["node_shapes", "ns"], ["property_shapes", "ps"]]) {
+    P[sheet].forEach((t, index) => {
+      for (const [c, text] of shapeRoles) {
+        if (c in t && [].concat(t[c]).some(is)) out.push({ where: t.id || `${t.shape || "?"} › ${t.path || "?"}`, text, sel: { kind, index } });
+      }
+    });
+  }
   return out;
 }
 
@@ -2091,9 +2269,21 @@ function classInspector(index, focusR) {
         h("div", { class: "section-head" }, h("span", { class: "section-title", text: "Data properties" }),
           h("button", { type: "button", class: "link-btn", text: "+ Add", onclick: () => addDataProperty(c.id) })),
         dps.length ? dps : h("div", { class: "empty", text: "None." })),
+      classShapesSection(c),
       usageSection(c.id, true),
       h("button", { type: "button", class: "btn small danger", style: "align-self:flex-start", text: "Delete class", onclick: deleteSelection })),
   ];
+}
+
+/** The node shapes that check a class's instances, and a shortcut to add one. */
+function classShapesSection(c) {
+  const shapes = P.node_shapes.map((n, i) => ({ n, i })).filter(({ n }) => c.id && (n.targetClass.some((v) => sameRef(v, c.id)) || sameRef(n.id, c.id)));
+  return h("div", { class: "section" },
+    h("div", { class: "section-head" }, h("span", { class: "section-title", text: "SHACL shapes" }),
+      c.id ? h("button", { type: "button", class: "link-btn", text: "+ Node shape", onclick: () => addNodeShape(c.id) }) : null),
+    shapes.length ? shapes.map(({ n, i }) => h("button", { type: "button", class: "dp-item", onclick: () => select({ kind: "ns", index: i }) },
+      h("span", { text: n.id || "(no id)" }), h("span", { class: "muted", text: `${shapeMembers(i).length} constraints` })))
+      : h("div", { class: "empty", text: "No shape checks instances of this class yet." }));
 }
 
 function orphanRestrictionInspector(ri) {
@@ -2343,10 +2533,597 @@ function metadataInspector() {
   ];
 }
 
+// ---------------------------------------------------------------- SHACL shapes view
+
+let mainView = "canvas";      // "canvas" | "shapes"; shared by every open project
+let shaclReport = null;       // the active project's last validation: the server's answer plus {fileName, text, format, key}
+let includeOntology = true;   // the validation dialog's last choice
+let reportFilter = "all";
+const pendingTexts = new WeakMap();   // shape row -> text entries without a value yet
+const openParts = new WeakMap();      // shape row -> names of expanded inspector parts
+const SHAPE_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4v5c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V7z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>';
+
+function setMainView(v) {
+  if (mainView === v) return;
+  if (document.activeElement && inspector.contains(document.activeElement)) document.activeElement.blur();
+  mainView = v;
+  closeMenu();
+  render();
+}
+/** "sh:Warning" -> "Warning"; "" (the default) -> "". */
+const sevName = (v) => (v ? localName(v) : "");
+/** The project without its layout: what a validation run depends on. */
+const projectKey = () => JSON.stringify(P, (k, v) => (k === "layout" ? undefined : v));
+const reportStale = () => !!shaclReport && shaclReport.key !== projectKey();
+/** A shape's name/description/message: English, untagged, then any language. */
+function shapeText(t, name) {
+  if (t[`${name}_en`]) return t[`${name}_en`];
+  if (t[name]) return t[name];
+  for (const [k, v] of Object.entries(t)) if (k.startsWith(`${name}_`) && v) return v;
+  return "";
+}
+function uniqueShapeId(base) {
+  const taken = new Set([...allTermIds().keys(), ...SHAPE_SHEETS.flatMap((sh) => P[sh].map((t) => t.id)).filter(Boolean)]);
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) if (!taken.has(base + n)) return base + n;
+}
+function partOpen(t, part, hasValues) {
+  const set = openParts.get(t);
+  return hasValues || !!(set && set.has(part));
+}
+function togglePart(t, part) {
+  const set = openParts.get(t) || new Set();
+  set.has(part) ? set.delete(part) : set.add(part);
+  openParts.set(t, set);
+  renderInspector();
+}
+
+/** Validation results per shape row ("ps:3"), by severity. */
+function resultsByShape() {
+  const out = new Map();
+  if (!shaclReport) return out;
+  for (const r of shaclReport.results) {
+    if (!r.shape) continue;
+    const key = `${r.shape.sheet === "node_shapes" ? "ns" : "ps"}:${r.shape.row - 1}`;
+    const m = out.get(key) || { Violation: 0, Warning: 0, Info: 0, total: 0 };
+    m[r.severity] = (m[r.severity] || 0) + 1;
+    m.total++;
+    out.set(key, m);
+  }
+  return out;
+}
+function countBadge(m) {
+  if (!m || !m.total) return null;
+  const worst = m.Violation ? "Violation" : m.Warning ? "Warning" : "Info";
+  return h("span", { class: `count-badge ${worst}`, title: `${m.Violation} violations · ${m.Warning} warnings · ${m.Info} info`, text: String(m.total) });
+}
+
+function countLabel(ps) { return ps.minCount || ps.maxCount ? `${ps.minCount || 0}..${ps.maxCount || "*"}` : "0..*"; }
+function countHelp(ps) {
+  const lo = +ps.minCount || 0, hi = ps.maxCount === "" ? Infinity : +ps.maxCount;
+  if (!isCount(ps.minCount || "0") || (ps.maxCount && !isCount(ps.maxCount))) return "Whole numbers, 0 or more.";
+  if (hi === Infinity) return lo ? `${lo}..* — at least ${lo} value${lo > 1 ? "s" : ""}` : "0..* — any number of values";
+  if (lo > hi) return `${lo}..${hi} — no value can conform`;
+  if (!lo) return `0..${hi} — optional, at most ${hi} value${hi > 1 ? "s" : ""}`;
+  return lo === hi ? `${lo}..${hi} — exactly ${lo} value${lo > 1 ? "s" : ""}` : `${lo}..${hi} — ${lo} to ${hi} values`;
+}
+function valuesLabel(ps) {
+  const parts = [];
+  if (ps.datatype) parts.push(h("span", { class: "mono", text: ps.datatype }));
+  if (ps.class.length) parts.push(h("span", {}, h("span", { class: "muted", text: "class " }), h("span", { class: "mono", text: ps.class.join(", ") })));
+  if (ps.nodeKind) parts.push(h("span", { class: "mono", text: (NODE_KINDS.find(([v]) => v === ps.nodeKind) || [, localName(ps.nodeKind)])[1].toLowerCase() }));
+  return parts.length ? parts.flatMap((p, i) => (i ? [" · ", p] : [p])) : h("span", { class: "muted", text: "—" });
+}
+function otherLabel(ps) {
+  const parts = SHAPE_RANGES.filter(([c]) => ps[c]).map(([c, , sym]) => `${sym} ${ps[c]}`);
+  if (ps.minLength || ps.maxLength) parts.push(`length ${ps.minLength || 0}..${ps.maxLength || "*"}`);
+  if (ps.pattern) parts.push(`matches ${ps.pattern}${ps.flags ? ` (${ps.flags})` : ""}`);
+  if (ps.in.length) parts.push(`one of ${ps.in.join(", ")}`);
+  if (ps.hasValue) parts.push(`has ${ps.hasValue}`);
+  return parts.length ? h("span", { class: "mono small", text: parts.join(" · ") }) : h("span", { class: "muted", text: "—" });
+}
+function targetChips(t) {
+  const label = { targetClass: "every", targetNode: "node", targetSubjectsOf: "subjects of", targetObjectsOf: "objects of" };
+  const chips = SHAPE_TARGETS.flatMap((c) => t[c].map((v) => h("span", { class: "chip" }, h("span", { class: "muted", text: label[c] + " " }), v)));
+  if (t.id && termKind(t.id) === "class") chips.push(h("span", { class: "chip", title: "The shape has the IRI of this class (implicit class target)" }, h("span", { class: "muted", text: "every " }), t.id));
+  return chips;
+}
+
+function renderShapesView() {
+  const view = $("shapes-view");
+  const on = mainView === "shapes";
+  view.hidden = !on;
+  $("view-canvas").setAttribute("aria-pressed", String(!on));
+  $("view-shapes").setAttribute("aria-pressed", String(on));
+  const count = P.node_shapes.length + P.property_shapes.length;
+  const badge = $("shapes-count");
+  const failing = shaclReport && !reportStale() && !shaclReport.conforms;
+  badge.textContent = count ? String(count) : "";
+  badge.className = `view-count${failing ? " bad" : ""}`;
+  if (!on) return;
+  const bad = problemKeys();
+  const counts = resultsByShape();
+  const validateBtn = h("button", { type: "button", class: "btn", onclick: () => openValidateDialog() });
+  validateBtn.innerHTML = SHAPE_ICON;
+  validateBtn.append("Validate data…");
+  const headEl = h("div", { class: "shapes-head" },
+    h("div", { class: "titles" }, h("h1", { text: "SHACL shapes" }),
+      h("div", { class: "help", text: "Shapes check instance data against fixed rules. They are written into the same Turtle file as the ontology." })),
+    validateBtn,
+    h("button", { type: "button", class: "btn primary", text: "+ Node shape", onclick: () => addNodeShape() }));
+  const body = h("div", { class: "shapes-body" });
+  if (!count) {
+    body.append(h("div", { class: "shapes-empty" },
+      h("h2", { text: "No shapes yet" }),
+      h("p", { text: "A node shape picks the data to check, for example every ex:Room, and lists property constraints such as “exactly one identifier”." }),
+      h("button", { type: "button", class: "btn primary", text: "+ Node shape", onclick: () => addNodeShape() })));
+  }
+  P.node_shapes.forEach((_, ni) => body.append(shapeCard(ni, bad, counts)));
+  const others = P.property_shapes.map((ps, i) => ({ ps, i })).filter(({ ps }) => ownerIndex(ps) < 0);
+  if (others.length || P.node_shapes.length) {
+    body.append(h("section", { "aria-label": "Shared property shapes" },
+      h("div", { class: "section-head" }, h("span", { class: "section-title", text: `Shared property shapes · ${others.length}` }),
+        h("button", { type: "button", class: "link-btn", text: "+ Shared shape", onclick: () => addSharedShape() })),
+      others.length ? h("div", { class: "shared-list" }, others.map(({ ps, i }) => {
+        const users = shapeUsers(i);
+        const selected = sel && sel.kind === "ps" && sel.index === i;
+        return h("button", { type: "button", class: `shared-row${selected ? " selected" : ""}${bad.has(`ps:${i}`) ? " has-error" : ""}`, onclick: () => select({ kind: "ps", index: i }) },
+          h("span", { class: "mono", style: "font-weight:500", text: ps.id || "(no id)" }),
+          h("span", { class: "mono help", text: [ps.path || "(no path)", countLabel(ps), ps.datatype || ps.class.join(", ") || ""].filter(Boolean).join(" · ") }),
+          h("span", { class: "spacer" }),
+          countBadge(counts.get(`ps:${i}`)),
+          h("span", { class: "help", text: users.length ? `used by ${users.map(({ n }) => n.id).join(", ")}` : SHAPE_TARGETS.some((c) => ps[c].length) ? "standalone, with its own target" : "not used yet" }));
+      })) : h("div", { class: "empty", style: "margin-top:6px", text: "A shared property shape has an id, so several node shapes can list it." })));
+  }
+  view.replaceChildren(headEl, body, shaclReport && !shaclReport.closed ? reportPanel() : "");
+}
+
+function shapeCard(ni, bad, counts) {
+  const n = P.node_shapes[ni];
+  const selected = sel && sel.kind === "ns" && sel.index === ni;
+  const members = shapeMembers(ni);
+  const name = shapeText(n, "name"), description = shapeText(n, "description");
+  const severity = sevName(n.severity);
+  const report = !!shaclReport;
+  const rows = members.map((pi) => {
+    const ps = P.property_shapes[pi];
+    const on = sel && sel.kind === "ps" && sel.index === pi;
+    const sev = sevName(ps.severity);
+    return h("tr", { class: `${on ? "selected" : ""}${bad.has(`ps:${pi}`) ? " has-error" : ""}`, "data-ps": pi, onclick: () => select({ kind: "ps", index: pi }) },
+      h("td", {}, h("span", { class: "mono", text: ps.path || "(no path)" }),
+        ps.id ? h("div", {}, h("span", { class: "shared-tag", title: "A shared property shape" }, `shared · ${ps.id}`)) : null),
+      h("td", { class: "mono", text: countLabel(ps) }),
+      h("td", {}, valuesLabel(ps)),
+      h("td", {}, otherLabel(ps)),
+      h("td", { class: `sev-cell ${sev && sev !== "Violation" ? sev : "none"}`, text: sev && sev !== "Violation" ? sev : "—" }),
+      report ? h("td", {}, countBadge(counts.get(`ps:${pi}`)) || h("span", { class: "muted", text: "—" })) : null);
+  });
+  const targets = targetChips(n);
+  return h("section", { class: `shape-card${selected ? " selected" : ""}${bad.has(`ns:${ni}`) ? " has-error" : ""}${/^true$/i.test(n.deactivated) ? " deactivated" : ""}`, "aria-label": `Node shape ${n.id}` },
+    h("button", { type: "button", class: "shape-card-head", onclick: () => select({ kind: "ns", index: ni }) },
+      h("span", { class: "titles" },
+        h("span", {}, name ? h("span", { class: "shape-name", text: name }) : null, h("span", { class: name ? "mono muted small" : "mono shape-name", text: n.id || "(no id)" })),
+        description ? h("div", { class: "shape-desc", text: description }) : null),
+      /^true$/i.test(n.deactivated) ? h("span", { class: "pill", text: "Deactivated" }) : null,
+      countBadge(counts.get(`ns:${ni}`)),
+      h("span", { class: `pill ${severity}`, text: severity || "Violation" })),
+    h("div", { class: "shape-targets" }, h("span", { class: "flabel", text: "Targets" }),
+      targets.length ? targets : h("span", { class: "help", text: "None yet — add a target class in the inspector." }),
+      n.targetClass.length && includeOntology ? h("span", { class: "help", text: "and sub-classes" }) : null),
+    rows.length ? h("table", { class: "shape-table" },
+      h("thead", {}, h("tr", {}, ["Path", "Count", "Values", "Other constraints", "Severity", ...(report ? ["Results"] : [])].map((t) => h("th", { text: t })))),
+      h("tbody", {}, rows)) : null,
+    h("div", { class: "shape-card-foot" },
+      h("button", { type: "button", class: "link-btn", text: "+ Property constraint", onclick: () => addPropertyShape(ni) }),
+      h("button", { type: "button", class: "link-btn", text: "Reuse a shared shape…", onclick: () => reuseDialog(ni) })));
+}
+
+function reportPanel() {
+  const r = shaclReport;
+  const results = r.results.filter((x) => reportFilter === "all" || x.severity === reportFilter);
+  const close = () => { r.closed = true; render(); };
+  const filters = [["all", "All", r.total], ["Violation", "Violations", r.counts.Violation], ["Warning", "Warnings", r.counts.Warning], ["Info", "Info", r.counts.Info]];
+  const shapeLabel = (x) => {
+    if (!x.shape) return x.shapeId || "—";
+    const row = x.shape.sheet === "node_shapes" ? P.node_shapes[x.shape.row - 1] : P.property_shapes[x.shape.row - 1];
+    if (!row) return x.shapeId || "—";
+    if (row.id) return row.id;
+    const owner = ownerIndex(row);
+    return `${owner >= 0 ? P.node_shapes[owner].id : "?"} › ${row.path}`;
+  };
+  return h("section", { class: "report", "aria-label": "Validation report" },
+    h("div", { class: "report-head" },
+      h("span", { class: `verdict ${r.conforms ? "ok" : "bad"}`, text: r.conforms ? "✓ Conforms" : "✕ Does not conform" }),
+      h("span", { text: `${r.counts.Violation} violation${r.counts.Violation === 1 ? "" : "s"} · ${r.counts.Warning} warning${r.counts.Warning === 1 ? "" : "s"} · ${r.counts.Info} info` }),
+      h("span", { class: "help", text: `${r.fileName} · ${r.dataTriples} triples · ${r.includeOntology ? "ontology added" : "data file only"}` }),
+      h("span", { class: "spacer" }),
+      h("button", { type: "button", class: "btn small", text: "Validate again", onclick: () => runValidation({ name: r.fileName, text: r.text, format: r.format }, r.includeOntology) }),
+      h("button", { type: "button", class: "btn small", text: "Other file…", onclick: () => openValidateDialog() }),
+      h("button", { type: "button", class: "icon-btn", "aria-label": "Close report", title: "Close", text: "×", onclick: close })),
+    reportStale() ? h("div", { class: "report-stale", text: "The project changed after this run. Validate again to update the results." }) : null,
+    r.total ? h("div", { class: "report-filters", role: "group", "aria-label": "Filter by severity" }, filters.map(([v, label, n]) =>
+      h("button", { type: "button", "aria-pressed": String(reportFilter === v), disabled: !n && v !== "all", text: `${label} ${n}`, onclick: () => { reportFilter = v; render(); } }))) : null,
+    h("div", { class: "report-scroll" }, r.total ? h("table", { class: "shape-table report-table" },
+      h("thead", {}, h("tr", {}, ["Severity", "Focus node", "Path", "Value", "Message", "Shape"].map((t) => h("th", { text: t })))),
+      h("tbody", {}, results.map((x) => {
+        const target = x.shape ? { kind: x.shape.sheet === "node_shapes" ? "ns" : "ps", index: x.shape.row - 1 } : null;
+        const on = target && sel && sel.kind === target.kind && sel.index === target.index;
+        return h("tr", { class: on ? "selected" : "", onclick: () => target && P[x.shape.sheet][target.index] && select(target) },
+          h("td", {}, h("span", { class: `sev ${x.severity === "Violation" ? "error" : x.severity === "Warning" ? "warning" : "info"}`, text: x.severity })),
+          h("td", { class: "mono", text: x.focusNode }), h("td", { class: "mono", text: x.path || "—" }),
+          h("td", { class: "mono", text: x.value || "—" }),
+          h("td", {}, x.message, x.constraint ? h("span", { class: "help", text: ` ${x.constraint}` }) : null),
+          h("td", { class: "mono", text: shapeLabel(x) }));
+      })),
+      r.total > r.results.length ? h("tfoot", {}, h("tr", {}, h("td", { colspan: 6, class: "help", text: `Showing the first ${r.results.length} of ${r.total} results.` }))) : null)
+      : h("div", { class: "empty", style: "padding:16px", text: "Every focus node conforms to the shapes." })));
+}
+
+// ---- shape inspectors
+
+function severityField(t) {
+  const current = sevName(t.severity) || "Violation";
+  return h("div", { class: "field" }, h("span", { class: "flabel", text: "Severity" }),
+    h("div", { class: "mode", role: "group", "aria-label": "Severity" }, ["Violation", "Warning", "Info"].map((v) =>
+      h("button", { type: "button", class: current === v ? "on" : "", "aria-pressed": String(current === v), "data-f": `sev-${v}`, text: v,
+        onclick: () => mutate(() => { t.severity = v === "Violation" ? "" : `sh:${v}`; }) }))));
+}
+function deactivatedField(t) {
+  return h("label", { class: "char" }, h("input", { type: "checkbox", "data-f": "deactivated", checked: /^true$/i.test(t.deactivated),
+    onchange: (ev) => mutate(() => { t.deactivated = ev.target.checked ? "true" : ""; }) }),
+  h("span", {}, h("span", { class: "cname", text: "Deactivated" }), h("span", { class: "cdesc", text: "Keep the shape, but skip it during validation (sh:deactivated)." })));
+}
+/** Name, description and message in several languages: the <name>_<lang> columns of a shape. */
+function shapeTextSection(t) {
+  const entries = Object.keys(t).filter((k) => SHAPE_TEXT_RE.test(k) && t[k]).map((k) => { const m = k.match(SHAPE_TEXT_RE); return { name: m[1], lang: m[2] || "", value: t[k] }; });
+  const all = [...entries, ...(pendingTexts.get(t) || [])];
+  const save = () => {
+    pendingTexts.set(t, all.filter((e) => !e.value));
+    let dropped = 0;
+    mutate(() => {
+      for (const k of Object.keys(t)) if (SHAPE_TEXT_RE.test(k)) delete t[k];
+      for (const e of all.filter((x) => x.value)) {
+        const col = e.lang ? `${e.name}_${e.lang}` : e.name;
+        if (t[col]) dropped++; else t[col] = e.value;
+      }
+    });
+    if (dropped) toast("Only one name, description and message per language: the extra entry was not kept.", true);
+  };
+  const rows = all.map((e, i) => h("div", { class: "ann shape-text" },
+    h("select", { "data-f": `txt-n-${i}`, "aria-label": "Text", value: e.name, onchange: (ev) => { e.name = ev.target.value; save(); } },
+      SHAPE_TEXT_NAMES.map((n) => h("option", { value: n, text: n }))),
+    h("input", { "data-f": `txt-l-${i}`, value: e.lang, placeholder: "lang", "aria-label": "Language", spellcheck: "false", autocomplete: "off",
+      class: e.lang && !LANG_RE.test(e.lang) ? "invalid" : null, onchange: (ev) => { e.lang = ev.target.value.trim(); save(); } }),
+    h("button", { type: "button", class: "x", "aria-label": "Remove text", text: "×", onclick: () => { all.splice(i, 1); save(); } }),
+    h(e.name === "description" ? "textarea" : "input", { "data-f": `txt-v-${i}`, class: "ann-value", rows: 2, value: e.value, "aria-label": "Value", autocomplete: "off",
+      placeholder: e.name === "message" ? "shown in validation results" : "text", onchange: (ev) => { e.value = ev.target.value.trim(); save(); } })));
+  return h("div", { class: "section" },
+    h("div", { class: "section-head" }, h("span", { class: "section-title", text: "Name, description, message" }),
+      h("button", { type: "button", class: "link-btn", text: "+ Add", onclick: () => {
+        const used = new Set(entries.map((e) => e.name));
+        const name = SHAPE_TEXT_NAMES.find((n) => !used.has(n)) || "message";
+        pendingTexts.set(t, [...(pendingTexts.get(t) || []), { name, lang: "en", value: "" }]);
+        renderInspector();
+        focusField(`txt-v-${all.length}`);
+      } })),
+    rows.length ? rows : h("div", { class: "empty", text: "A name and description document the shape; a message replaces the generic text of its validation results." }));
+}
+function resultsCallout(kind, index) {
+  const m = resultsByShape().get(`${kind}:${index}`);
+  if (!m || !m.total) return null;
+  const sheet = kind === "ns" ? "node_shapes" : "property_shapes";
+  const first = shaclReport.results.find((r) => r.shape && r.shape.sheet === sheet && r.shape.row - 1 === index);
+  const parts = [m.Violation && `${m.Violation} violation${m.Violation > 1 ? "s" : ""}`, m.Warning && `${m.Warning} warning${m.Warning > 1 ? "s" : ""}`, m.Info && `${m.Info} info`].filter(Boolean);
+  return h("div", { class: "callout bad" }, h("b", { text: `${parts.join(", ")} in the last run${reportStale() ? " (before your latest changes)" : ""}` }),
+    first ? h("span", {}, h("span", { class: "mono", text: first.focusNode }), `: ${first.message || first.constraint}`) : null);
+}
+function targetsSection(t, always) {
+  const more = ["targetNode", "targetSubjectsOf", "targetObjectsOf"];
+  const open = partOpen(t, "targets", more.some((c) => t[c].length));
+  return h("div", { class: "section" }, h("span", { class: "section-title", text: "Targets" }),
+    always || t.targetClass.length ? chipsField("Instances of classes", t, "targetClass", { f: "t-class", list: "dl-classes", onChip: selectRef, placeholder: "add class…",
+      help: "Instances of sub-classes count too when the ontology is added to the data." }) : null,
+    open ? [
+      chipsField("Specific nodes", t, "targetNode", { f: "t-node", quoted: true, placeholder: "CURIE, <IRI> or \"literal\"" }),
+      chipsField("Subjects of property", t, "targetSubjectsOf", { f: "t-subj", list: "dl-preds", onChip: selectRef, placeholder: "add property…" }),
+      chipsField("Objects of property", t, "targetObjectsOf", { f: "t-obj", list: "dl-preds", onChip: selectRef, placeholder: "add property…" }),
+    ] : h("button", { type: "button", class: "link-btn wrap", text: always || t.targetClass.length
+      ? "+ More targets: nodes, subjects or objects of a property" : "+ Add a target (standalone use)", onclick: () => togglePart(t, "targets") }));
+}
+
+function nsInspector(index) {
+  const n = P.node_shapes[index];
+  const members = shapeMembers(index);
+  return [
+    head("Node shape", n.id || "(no id)", "sh"),
+    h("div", { class: "insp-body" },
+      resultsCallout("ns", index),
+      textField("ID", n, "id", { mono: true, commit: shapeIdCommit("node_shapes", index), help: "prefix:Name, e.g. ex:RoomShape" }),
+      n.id && termKind(n.id) === "class" ? h("div", { class: "notice small" }, "This shape has the IRI of the class ", h("b", { class: "mono", text: n.id }), ", so it also checks every instance of it.") : null,
+      shapeTextSection(n),
+      targetsSection(n, true),
+      severityField(n),
+      deactivatedField(n),
+      h("div", { class: "section" },
+        h("div", { class: "section-head" }, h("span", { class: "section-title", text: `Property constraints · ${members.length}` }),
+          h("button", { type: "button", class: "link-btn", text: "+ Add", onclick: () => addPropertyShape(index) })),
+        members.length ? members.map((pi) => {
+          const ps = P.property_shapes[pi];
+          return h("button", { type: "button", class: "dp-item", onclick: () => select({ kind: "ps", index: pi }) },
+            h("span", { text: ps.path || "(no path)" }), h("span", { class: "muted", text: [countLabel(ps), ps.id ? "shared" : ps.datatype || ps.class.join(", ")].filter(Boolean).join(" · ") }));
+        }) : h("div", { class: "empty", text: "None yet. Each one checks the values of one property." }),
+        h("button", { type: "button", class: "link-btn wrap", text: "Reuse a shared shape…", onclick: () => reuseDialog(index) })),
+      h("button", { type: "button", class: "btn small danger", style: "align-self:flex-start", text: "Delete node shape", onclick: deleteSelection })),
+  ];
+}
+
+function psInspector(index) {
+  const ps = P.property_shapes[index];
+  const owner = ownerIndex(ps);
+  const users = shapeUsers(index);
+  const shared = !!ps.id;
+  const text = ["pattern", "flags", "minLength", "maxLength", "hasValue"].some((c) => ps[c]) || ps.in.length;
+  const field = (label, key, opts = {}) => textField(label, ps, key, { mono: true, placeholder: "—", ...opts });
+  const sub = owner >= 0 ? h("div", { class: "insp-sub" }, "in ", h("button", { type: "button", class: "link-btn", text: P.node_shapes[owner].id, onclick: () => select({ kind: "ns", index: owner }) }), shared ? " · shared" : " · not shared")
+    : users.length ? h("div", { class: "insp-sub" }, "used by ", users.flatMap(({ n, i }, k) => [k ? ", " : "", h("button", { type: "button", class: "link-btn", text: n.id, onclick: () => select({ kind: "ns", index: i }) })]))
+      : h("div", { class: "insp-sub", text: shared ? "not used by a node shape yet" : "" });
+  return [
+    h("div", { class: "insp-head" }, h("div", { class: "insp-kind sh", text: shared ? "Shared property shape" : "Property constraint" }),
+      h("div", { class: "insp-title", text: shared ? ps.id : ps.path || "(no path)" }), sub),
+    h("div", { class: "insp-body" },
+      resultsCallout("ps", index),
+      shared ? textField("ID", ps, "id", { mono: true, commit: shapeIdCommit("property_shapes", index), help: "Node shapes list it by this id." }) : null,
+      owner < 0 && (!shared || ps.shape) ? textField("Node shape", ps, "shape", { mono: true, list: "dl-nodeshapes", help: owner < 0 ? "The node shape this constraint belongs to." : null }) : null,
+      field("Path", "path", { list: "dl-preds", placeholder: "ex:property", help: "The property whose values are checked." }),
+      h("div", { class: "field" }, h("span", { class: "flabel", text: "How many values" }),
+        // Committed on Enter / blur, so the summary below is rebuilt with the new counts.
+        h("div", { class: "row2" }, field("Min count", "minCount", { f: "ps-min", placeholder: "0", commit: (v) => { ps.minCount = v; return ""; } }),
+          field("Max count", "maxCount", { f: "ps-max", placeholder: "no limit", commit: (v) => { ps.maxCount = v; return ""; } })),
+        h("div", { class: "help", text: countHelp(ps) })),
+      h("div", { class: "section" }, h("span", { class: "section-title", text: "Values must be" }),
+        field("Datatype", "datatype", { list: "dl-datatypes", placeholder: "e.g. xsd:string" }),
+        chipsField("Instances of class", ps, "class", { f: "ps-class", list: "dl-classes", onChip: selectRef, placeholder: "add class…" }),
+        h("div", { class: "field" }, h("label", { for: "f-ps-kind", text: "Node kind" }),
+          h("select", { id: "f-ps-kind", "data-f": "ps-kind", value: ps.nodeKind, onchange: (ev) => mutate(() => { ps.nodeKind = ev.target.value; }) },
+            h("option", { value: "", text: "any" }), NODE_KINDS.map(([v, label]) => h("option", { value: v, text: label })),
+            ps.nodeKind && !NODE_KINDS.some(([v]) => v === ps.nodeKind) ? h("option", { value: ps.nodeKind, text: ps.nodeKind }) : null))),
+      h("div", { class: "section" }, h("span", { class: "section-title", text: "Range" }),
+        h("div", { class: "row2" }, SHAPE_RANGES.map(([c, label]) => field(label, c, { help: `sh:${c}` })))),
+      partOpen(ps, "text", text) ? h("div", { class: "section" }, h("span", { class: "section-title", text: "Text and allowed values" }),
+        h("div", { class: "row2" }, field("Pattern (regex)", "pattern", { placeholder: "^[A-Z]" }), field("Flags", "flags", { placeholder: "i" })),
+        h("div", { class: "row2" }, field("Min length", "minLength", { placeholder: "0" }), field("Max length", "maxLength", { placeholder: "no limit" })),
+        chipsField("Allowed values (sh:in)", ps, "in", { f: "ps-in", quoted: true, placeholder: "ex:red, \"text\", 3…", help: "Quote text: \"red\". Unquoted values are CURIEs or numbers." }),
+        field("Required value (sh:hasValue)", "hasValue", { placeholder: "ex:value or \"text\"" }))
+        : h("button", { type: "button", class: "disclosure", "aria-expanded": "false", onclick: () => togglePart(ps, "text") }, "Text, allowed values, required value", h("span", { "aria-hidden": "true", text: "▸" })),
+      severityField(ps),
+      deactivatedField(ps),
+      shapeTextSection(ps),
+      shared ? targetsSection(ps, false) : null,
+      !shared ? h("div", { class: "callout" },
+        h("span", {}, owner >= 0 ? ["Only ", h("b", { class: "mono", text: P.node_shapes[owner].id }), " uses this constraint."] : "This constraint has no node shape yet."),
+        owner >= 0 ? h("button", { type: "button", class: "btn small", text: "Make shareable…", onclick: () => shareDialog(index) }) : null,
+        owner >= 0 ? h("span", { class: "help", text: "Give it an id, then other node shapes can reuse it." }) : null) : null,
+      h("button", { type: "button", class: "btn small danger", style: "align-self:flex-start", text: shared ? "Delete shared shape" : "Delete constraint", onclick: deleteSelection })),
+  ];
+}
+
+function shapeIdError(v, sheet, index) {
+  if (!v) return "An id is required.";
+  const e = refError(v);
+  if (e) return e[0].toUpperCase() + e.slice(1) + ".";
+  const term = termKind(v);
+  if (term && term !== "class") return `${v} is already used by a ${KIND_NAME[term]}.`;
+  for (const sh of SHAPE_SHEETS) if (P[sh].some((t, i) => (sh !== sheet || i !== index) && t.id && sameRef(t.id, v))) return `${v} is already used by another shape.`;
+  return "";
+}
+function shapeIdCommit(sheet, index) {
+  return (v) => {
+    const t = P[sheet][index];
+    if (v === t.id) return "";
+    const problem = shapeIdError(v, sheet, index);
+    if (problem) return problem;
+    renameShape(sheet, index, v);
+    return "";
+  };
+}
+/** Rename a shape and the references to it: inline constraints' `shape`, node shapes' `property` lists. */
+function renameShape(sheet, index, newId) {
+  const old = P[sheet][index].id;
+  P[sheet][index].id = newId;
+  if (!old) return;
+  if (sheet === "node_shapes") { for (const ps of P.property_shapes) if (sameRef(ps.shape, old)) ps.shape = newId; }
+  else for (const n of P.node_shapes) n.property = n.property.map((r) => (sameRef(r, old) ? newId : r));
+}
+
+function addNodeShape(targetClass) {
+  const prefix = creationPrefix();
+  if (!prefix) return;
+  mutate(() => {
+    const id = uniqueShapeId(`${prefix}:${targetClass ? pascal(localName(targetClass)) : "New"}Shape`);
+    P.node_shapes.push(normRow({ id, targetClass: targetClass ? [targetClass] : [] }, "node_shapes"));
+    sel = { kind: "ns", index: P.node_shapes.length - 1 };
+    mainView = "shapes";
+  });
+  focusField("id", true);
+}
+function addPropertyShape(ni) {
+  const n = P.node_shapes[ni];
+  if (!n.id) { toast("Give the node shape an id first."); return; }
+  mutate(() => {
+    P.property_shapes.push(normRow({ shape: n.id }, "property_shapes"));
+    sel = { kind: "ps", index: P.property_shapes.length - 1 };
+    mainView = "shapes";
+  });
+  focusField("path");
+}
+function addSharedShape() {
+  const prefix = creationPrefix();
+  if (!prefix) return;
+  mutate(() => {
+    P.property_shapes.push(normRow({ id: uniqueShapeId(`${prefix}:NewPropertyShape`) }, "property_shapes"));
+    sel = { kind: "ps", index: P.property_shapes.length - 1 };
+    mainView = "shapes";
+  });
+  focusField("id", true);
+}
+
+/** A small modal form; onSubmit returns an error text to keep it open. */
+function formDialog(title, fields, submitLabel, onSubmit) {
+  const error = h("div", { class: "err", role: "alert", hidden: true });
+  const dialog = h("dialog", { class: "property-dialog", "aria-label": title });
+  const form = h("form", { onsubmit: (ev) => {
+    ev.preventDefault();
+    const problem = onSubmit();
+    if (problem) { error.textContent = problem; error.hidden = false; return; }
+    dialog.close();
+  } }, h("h2", { text: title }), fields, error,
+  h("div", { class: "property-dialog-actions" },
+    h("button", { type: "button", class: "btn", text: "Cancel", onclick: () => dialog.close() }),
+    h("button", { type: "submit", class: "btn primary", text: submitLabel })));
+  dialog.append(form);
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+  return dialog;
+}
+
+function shareDialog(pi) {
+  const ps = P.property_shapes[pi];
+  const prefix = defaultPrefix();
+  const input = h("input", { id: "share-id", class: "mono", autocomplete: "off", spellcheck: "false",
+    value: prefix ? uniqueShapeId(`${prefix}:${pascal(localName(ps.path) || "Property")}Shape`) : "" });
+  formDialog("Make the constraint shareable", [
+    h("div", { class: "field" }, h("label", { for: "share-id", text: "Property shape ID" }), input,
+      h("div", { class: "help", text: "The constraint becomes a named sh:PropertyShape. Its node shape lists it by this id, and other node shapes can reuse it." })),
+  ], "Make shareable", () => {
+    const id = input.value.trim();
+    const problem = shapeIdError(id, "property_shapes", pi);
+    if (problem) return problem;
+    const owner = ownerIndex(ps);
+    mutate(() => {
+      ps.id = id;
+      if (owner >= 0 && !P.node_shapes[owner].property.some((r) => sameRef(r, id))) P.node_shapes[owner].property.push(id);
+      ps.shape = "";
+    });
+    return "";
+  });
+  input.focus(); input.select();
+}
+
+function reuseDialog(ni) {
+  const n = P.node_shapes[ni];
+  if (!n.id) { toast("Give the node shape an id first."); return; }
+  const members = new Set(shapeMembers(ni));
+  const options = P.property_shapes.map((ps, i) => ({ ps, i })).filter(({ ps, i }) => ps.id && !members.has(i));
+  if (!options.length) {
+    toast(P.property_shapes.some((ps) => ps.id) ? `${n.id} already uses every shared property shape.`
+      : "No shared property shapes yet. Select a constraint and use Make shareable…, or add one under Shared property shapes.");
+    return;
+  }
+  const choice = h("select", { id: "reuse-id", class: "mono" }, options.map(({ ps }) => h("option", { value: ps.id, text: `${ps.id} — ${ps.path || "no path"} · ${countLabel(ps)}` })));
+  formDialog(`Reuse a shared shape in ${n.id}`, [
+    h("div", { class: "field" }, h("label", { for: "reuse-id", text: "Shared property shape" }), choice,
+      h("div", { class: "help", text: "The node shape lists it in its property column; edits to the shared shape apply everywhere it is used." })),
+  ], "Reuse", () => {
+    mutate(() => { n.property.push(choice.value); sel = { kind: "ns", index: ni }; });
+    return "";
+  });
+  choice.focus();
+}
+
+// ---- validation (POST /api/validate-shacl)
+
+function openValidateDialog() {
+  if (location.protocol === "file:") {
+    toast("Validating data needs the local server:\n  uv run python scripts/gui-server.py", true);
+    return;
+  }
+  if (!P.node_shapes.length && !P.property_shapes.length) { toast("Add a node shape first: there are no shapes to validate with.", true); return; }
+  let chosen = shaclReport && shaclReport.text ? { name: shaclReport.fileName, text: shaclReport.text, format: shaclReport.format } : null;
+  const fileInput = h("input", { type: "file", id: "validate-file", hidden: true, accept: ".ttl,.nt,.n3,.jsonld,.rdf,.owl,.xml" });
+  const fileRow = h("div");
+  const error = h("div", { class: "err", role: "alert", hidden: true });
+  const showFile = () => {
+    fileRow.replaceChildren(chosen ? h("div", { class: "file-row" }, h("span", { text: chosen.name }), h("span", { class: "help", text: chosen.format }),
+      h("button", { type: "button", class: "x", "aria-label": "Remove file", text: "×", onclick: () => { chosen = null; showFile(); } })) : "");
+  };
+  const take = async (file) => {
+    error.hidden = true;
+    if (!file) return;
+    if (!RDF_EXT.test(file.name)) { error.textContent = `${file.name} is not an RDF file (.ttl, .nt, .n3, .jsonld, .rdf, .owl, .xml).`; error.hidden = false; return; }
+    if (file.size > 9.5 * 1024 * 1024) { error.textContent = `${file.name} is larger than the 10 MB the local server accepts.`; error.hidden = false; return; }
+    chosen = { name: file.name, text: await file.text(), format: file.name.split(".").pop().toLowerCase() };
+    showFile();
+  };
+  fileInput.addEventListener("change", () => take(fileInput.files[0]));
+  const zone = h("label", { for: "validate-file", class: "drop-zone" },
+    h("span", { text: "Drop a data file here, or " }, h("span", { class: "link-text", text: "choose a file" })),
+    h("span", { class: "help", text: ".ttl · .nt · .n3 · .jsonld · .rdf · .owl · .xml — up to 10 MB" }), fileInput);
+  zone.addEventListener("dragover", (ev) => { ev.preventDefault(); ev.stopPropagation(); zone.classList.add("over"); });
+  zone.addEventListener("dragleave", () => zone.classList.remove("over"));
+  zone.addEventListener("drop", (ev) => { ev.preventDefault(); ev.stopPropagation(); zone.classList.remove("over"); take(ev.dataTransfer.files[0]); });
+  const include = h("input", { type: "checkbox", id: "validate-include", checked: includeOntology });
+  const shapes = `${P.node_shapes.length} node shape${P.node_shapes.length === 1 ? "" : "s"} and ${P.property_shapes.length} property shape${P.property_shapes.length === 1 ? "" : "s"}`;
+  const dialog = formDialog("Validate data with SHACL", [
+    h("div", { class: "help", style: "font-size:13px", text: `Check an instance data file against the ${shapes} of this ontology.` }),
+    zone, fileRow,
+    h("label", { class: "char" }, include, h("span", {}, h("span", { class: "cname", text: "Add this ontology to the data" }),
+      h("span", { class: "cdesc", text: "Recommended. Its sub-class axioms let a target class also reach instances of its sub-classes. Turn it off to check the file alone." }))),
+    h("div", { class: "privacy", text: "The file goes only to the local server on this computer and is not saved in the project." }), error,
+  ], "Validate", () => {
+    if (!chosen) return "Choose a data file first.";
+    includeOntology = include.checked;
+    runValidation(chosen, include.checked);
+    return "";
+  });
+  dialog.id = "validate-dialog";
+  showFile();
+}
+
+async function runValidation(file, include) {
+  const errors = problems.filter((p) => p.sev === "error");
+  if (errors.length) {
+    toast(`Fix ${errors.length} error${errors.length > 1 ? "s" : ""} first:\n${errors.slice(0, 3).map((e) => "• " + e.msg).join("\n")}`, true);
+    $("problems-panel").hidden = false; renderProblemsPanel();
+    return false;
+  }
+  const doc = docs[active], id = docId, key = projectKey();
+  let data = {};
+  try {
+    const res = await fetch("api/validate-shacl", {
+      method: "POST", headers: { "Content-Type": "application/json", ...API_HEADERS },
+      body: JSON.stringify({ project: serialize(), data: file.text, format: file.format, includeOntology: include }),
+    });
+    try { data = await res.json(); } catch { /* not JSON */ }
+    if (!res.ok) {
+      if (doc === docs[active] && docId === id) selectFromServerError(data.error || "");
+      toast(`Validation failed: ${data.error || `HTTP ${res.status}`}`, true);
+      return false;
+    }
+  } catch (e) {
+    toast(`Could not reach the generator server (${e.message}). Start it with: uv run python scripts/gui-server.py`, true);
+    return false;
+  }
+  const report = { ...data, fileName: file.name, text: file.text, format: file.format, key, closed: false };
+  if (doc === docs[active] && docId === id) {
+    shaclReport = report;
+    reportFilter = "all";
+    mainView = "shapes";
+    render();
+    const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+    toast(report.conforms ? `${file.name} conforms to the shapes.`
+      : `${file.name}: ${plural(report.counts.Violation, "violation")}, ${plural(report.counts.Warning, "warning")}, ${report.counts.Info} info.`, !report.conforms);
+  } else if (docs.includes(doc) && doc.docId === id) {
+    doc.shaclReport = report;
+  }
+  return true;
+}
+
 // ---------------------------------------------------------------- selection & commands
 
 function select(s, reveal) {
   sel = s;
+  if (s && (s.kind === "ns" || s.kind === "ps")) mainView = "shapes";
   closeMenu();
   render();
   if (reveal) revealSelection();
@@ -2481,7 +3258,7 @@ function addDataProperty(domain) {
 function deleteSelection() {
   if (!sel || sel.kind === "ext") return;
   const s = sel;
-  let removed = 0, label = "";
+  let removed = 0, label = "", shapeDeleted = false;
   mutate(() => {
     if (s.kind === "class" || s.kind === "op" || s.kind === "dp" || s.kind === "ap" || s.kind === "datatype") {
       const sheet = KIND_SHEET[s.kind];
@@ -2511,6 +3288,11 @@ function deleteSelection() {
           if (p.chains) p.chains = p.chains.filter((ch) => !chainLinks(ch).some(is));
         }
         for (const ap of P.annotation_properties) ap.parent = drop(ap.parent);
+        for (const t of [...P.node_shapes, ...P.property_shapes]) {
+          for (const c of ["targetClass", "targetSubjectsOf", "targetObjectsOf"]) t[c] = drop(t[c]);
+          if (t.class) t.class = drop(t.class);
+          if (is(t.datatype)) t.datatype = "";
+        }
         for (const t of annotatedRows()) {
           t.seeAlso = drop(t.seeAlso);
           t.annotations = t.annotations.filter((e) => { const i = e.indexOf("="); return !(i > 0 && (is(e.slice(0, i).trim()) || is(e.slice(i + 1).trim()))); });
@@ -2533,9 +3315,31 @@ function deleteSelection() {
       const ci = restrictionClassIndex(s.r);
       P.restrictions.splice(s.r, 1);
       sel = ci >= 0 ? { kind: "class", index: ci } : null;
+    } else if (s.kind === "ns") {
+      const n = P.node_shapes[s.index];
+      label = n.id || "the node shape";
+      P.node_shapes.splice(s.index, 1);
+      // Its inline constraints go with it; shared ones stay for other node shapes.
+      if (n.id && !P.node_shapes.some((o) => sameRef(o.id, n.id))) {
+        const before = P.property_shapes.length;
+        P.property_shapes = P.property_shapes.filter((ps) => !(ps.shape && sameRef(ps.shape, n.id) && !ps.id));
+        removed = before - P.property_shapes.length;
+        for (const ps of P.property_shapes) if (ps.shape && sameRef(ps.shape, n.id)) ps.shape = "";
+      }
+      shapeDeleted = true;
+      sel = null;
+    } else if (s.kind === "ps") {
+      const ps = P.property_shapes[s.index];
+      const owner = ownerIndex(ps);
+      P.property_shapes.splice(s.index, 1);
+      if (ps.id && !P.property_shapes.some((o) => sameRef(o.id, ps.id))) {
+        for (const n of P.node_shapes) n.property = n.property.filter((r) => !sameRef(r, ps.id));
+      }
+      sel = owner >= 0 ? { kind: "ns", index: owner } : null;
     }
   });
-  if (removed) toast(`Deleted ${label} and ${removed} reference${removed > 1 ? "s" : ""} to it. Ctrl+Z to undo.`);
+  if (shapeDeleted && removed) toast(`Deleted ${label} and its ${removed} property constraint${removed > 1 ? "s" : ""}. Ctrl+Z to undo.`);
+  else if (removed) toast(`Deleted ${label} and ${removed} reference${removed > 1 ? "s" : ""} to it. Ctrl+Z to undo.`);
 }
 
 // ---------------------------------------------------------------- connect menu
@@ -2753,7 +3557,7 @@ function loadProject(raw, name, handle) {
   if (docId) removeDraft(docId);
   docId = newId();  // pending saves and requests check it, so they ignore the replaced project
   P = p;
-  sel = null; focus = null; undoStack = []; redoStack = []; importNotes = []; fieldBefore = null;
+  sel = null; focus = null; undoStack = []; redoStack = []; importNotes = []; fieldBefore = null; shaclReport = null;
   fileName = name || ""; fileHandle = handle || null;
   dirty = false; savedLabel = name ? `Opened ${name}` : "";
   imports = { key: null, status: "idle", entries: [], terms: new Map(), message: "" };
@@ -2767,7 +3571,7 @@ function loadProject(raw, name, handle) {
 
 /** The per-project variables, to keep while another project is shown. */
 function captureDoc() {
-  return { docId, P, sel, focus, undoStack, redoStack, dirty, edits, fileHandle, fileName, savedLabel, importNotes, imports, importsGen };
+  return { docId, P, sel, focus, undoStack, redoStack, dirty, edits, fileHandle, fileName, savedLabel, importNotes, imports, importsGen, shaclReport };
 }
 function resetViewCaches() {
   nodeSizes = {}; nodeIndex = {}; visibleKeys = new Set(); nsCache = { key: null, ns: null }; drag = null;
@@ -2786,6 +3590,8 @@ function leaveDoc() {
 function enterDoc(i) {
   active = i;
   ({ docId, P, sel, focus, undoStack, redoStack, dirty, edits, fileHandle, fileName, savedLabel, importNotes, imports, importsGen } = docs[i]);
+  shaclReport = docs[i].shaclReport || null;
+  reportFilter = "all";
   fieldBefore = null;
   resetViewCaches();
   render();
@@ -2799,7 +3605,7 @@ function docAt(i) { return i === active ? captureDoc() : docs[i]; }
 function isBlankDoc(d) {
   const p = d.P;
   return !d.dirty && !d.fileName && !d.undoStack.length && !d.importNotes.length &&
-    TERM_SHEETS.every((s) => !p[s].length) && !p.restrictions.length;
+    TERM_SHEETS.every((s) => !p[s].length) && !p.restrictions.length && SHAPE_SHEETS.every((s) => !p[s].length);
 }
 function docLabel(d) { return d.fileName || d.P.metadata.title || "Untitled"; }
 
@@ -3038,8 +3844,9 @@ async function exportBundle() {
 
 /** Server errors look like "classes row 3: ..."; jump to that row. */
 function selectFromServerError(msg) {
-  const m = msg.match(/^(classes|object_properties|data_properties|restrictions) row (\d+)/);
+  const m = msg.match(/^(classes|object_properties|data_properties|restrictions|node_shapes|property_shapes) row (\d+)/);
   if (m && m[1] === "restrictions") { const ri = restrictionIndexOfRow(+m[2]); if (ri >= 0) select({ kind: "rs", r: ri }, true); }
+  else if (m && SHAPE_SHEETS.includes(m[1])) { if (P[m[1]][+m[2] - 1]) select({ kind: m[1] === "node_shapes" ? "ns" : "ps", index: +m[2] - 1 }); }
   else if (m && P[m[1]][+m[2] - 1]) select({ kind: SHEET_KIND[m[1]], index: +m[2] - 1 }, true);
   else if (/^metadata/.test(msg)) select(null);
 }
@@ -3064,6 +3871,8 @@ $("ttl-btn").onclick = exportTtl;
 $("bundle-btn").onclick = exportBundle;
 $("new-btn").onclick = () => openDoc(emptyProject(), "");
 $("ontology-btn").onclick = () => select(null);
+$("view-canvas").onclick = () => setMainView("canvas");
+$("view-shapes").onclick = () => setMainView("shapes");
 $("file-input").onchange = (ev) => { const f = ev.target.files[0]; if (f) readFile(f, null); ev.target.value = ""; };
 $("search").oninput = () => renderSidebar(buildNodes().nodes);
 {
@@ -3128,7 +3937,7 @@ document.addEventListener("keydown", (ev) => {
   if (mod) return;
   if (ev.key === "Escape") { closeMenu(); $("problems-panel").hidden = true; if (sel) select(null); }
   else if (ev.key === "Delete" || ev.key === "Backspace") { if (sel && !menuEl.contains(ev.target)) { ev.preventDefault(); deleteSelection(); } }
-  else if (!menuEl.contains(ev.target)) {
+  else if (!menuEl.contains(ev.target) && mainView === "canvas") {
     if (ev.key === "a" || ev.key === "A") addClass();
     else if (ev.key === ".") toggleFocus();
     else if (ev.key === "f" || ev.key === "F") fit();
@@ -3235,6 +4044,7 @@ window.__ontologyCanvas = {
   get project() { return serialize(); }, load: (raw) => loadProject(raw, "test.json"), lint: () => lint(), metrics: () => ontologyMetrics(),
   docs: () => docs.map((_, i) => { const d = docAt(i); return { docId: d.docId, fileName: d.fileName, dirty: d.dirty, active: i === active, ontoIRI: d.P.metadata.ontoIRI }; }),
   open: (raw, name) => openDoc(raw, name || "", null), activate: (i) => switchTo(i), close: (i) => closeDoc(i), pageId,
+  view: () => mainView, setView: (v) => setMainView(v), report: () => shaclReport,
 };
 
 })();

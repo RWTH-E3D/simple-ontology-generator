@@ -141,3 +141,22 @@ def test_union_fillers():
         server.server_close()
         thread.join()
     assert run.returncode == 0, run.stdout + run.stderr
+
+
+@pytest.mark.skipif(bool(_SKIP), reason=_SKIP)
+def test_shacl_shapes_view():
+    assert not _LAUNCH_ERROR, _LAUNCH_ERROR
+    server_module = _module("gui_server_shacl", "gui-server.py")
+    server = server_module.create_server(0, {})
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        run = subprocess.run(
+            [NODE, "shacl-shapes.test.js"], cwd=E2E,
+            env={**os.environ, "BASE_URL": f"http://127.0.0.1:{server.server_port}/"},
+            capture_output=True, text=True, timeout=180)
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+    assert run.returncode == 0, run.stdout + run.stderr

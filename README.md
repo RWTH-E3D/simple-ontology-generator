@@ -47,6 +47,10 @@ dependencies. **Open JSON** can load a JSON project or a supported RDF ontology.
   ontology IRI; add an explicit binding when the term namespace differs.
 - **Check as you work.** The status bar and Problems panel report invalid
   references and modeling issues before export.
+- **Check instance data with SHACL.** The Shapes view edits node shapes and
+  their property constraints (counts, datatypes, classes, ranges, patterns,
+  allowed values) and validates an instance data file against them, with a
+  report that links each result to its shape.
 - **Keep related ontologies together.** Open several projects in tabs. When one
   imports another open project, the Canvas can use its current terms, including
   unsaved edits.
@@ -55,6 +59,13 @@ The Ontology inspector focuses on identifiers, language-tagged text, namespace
 bindings, imports, and version information:
 
 ![Close-up of the Ontology inspector with fictional example.org metadata](docs/images/ontology-settings.png)
+
+The Shapes view lists each node shape with its property constraints and
+validates an instance data file against them:
+
+![The Shapes view with the example's ex:RoomShape, its three property constraints and the node shape inspector](docs/images/shacl-shapes-view.png)
+
+*Shapes view: one card per node shape, shared property shapes below, the selected shape in the inspector.*
 
 ### Save and share
 

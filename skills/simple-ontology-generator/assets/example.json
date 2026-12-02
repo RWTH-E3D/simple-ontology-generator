@@ -137,5 +137,42 @@
       "comment_en": "", "altLabel_en": [],
       "seeAlso": [], "deprecated": "", "annotations": []
     }
+  ],
+  "node_shapes": [
+    {
+      "id": "ex:RoomShape", "targetClass": ["ex:Room"], "targetNode": [],
+      "targetSubjectsOf": [], "targetObjectsOf": [], "property": ["ex:IdentifierShape"],
+      "severity": "", "deactivated": "",
+      "name_en": "Room", "description_en": "Checks the data recorded for each room.", "message_en": ""
+    }
+  ],
+  "property_shapes": [
+    {
+      "id": "ex:IdentifierShape", "shape": "", "path": "ex:identifier",
+      "minCount": "1", "maxCount": "1", "datatype": "", "class": [], "nodeKind": "sh:Literal",
+      "pattern": "^[A-Z]{2}-[0-9]+$", "flags": "", "minLength": "", "maxLength": "",
+      "minInclusive": "", "maxInclusive": "", "minExclusive": "", "maxExclusive": "",
+      "in": [], "hasValue": "", "targetClass": [], "targetNode": [], "targetSubjectsOf": [], "targetObjectsOf": [],
+      "severity": "", "deactivated": "",
+      "name_en": "identifier", "description_en": "", "message_en": "Give exactly one identifier such as RM-101."
+    },
+    {
+      "id": "", "shape": "ex:RoomShape", "path": "ex:area",
+      "minCount": "", "maxCount": "1", "datatype": "xsd:decimal", "class": [], "nodeKind": "",
+      "pattern": "", "flags": "", "minLength": "", "maxLength": "",
+      "minInclusive": "", "maxInclusive": "", "minExclusive": "0", "maxExclusive": "",
+      "in": [], "hasValue": "", "targetClass": [], "targetNode": [], "targetSubjectsOf": [], "targetObjectsOf": [],
+      "severity": "", "deactivated": "",
+      "name_en": "area", "description_en": "", "message_en": "The area is one positive decimal number."
+    },
+    {
+      "id": "", "shape": "ex:RoomShape", "path": "ex:hasWindow",
+      "minCount": "", "maxCount": "", "datatype": "", "class": ["ex:Window"], "nodeKind": "",
+      "pattern": "", "flags": "", "minLength": "", "maxLength": "",
+      "minInclusive": "", "maxInclusive": "", "minExclusive": "", "maxExclusive": "",
+      "in": [], "hasValue": "", "targetClass": [], "targetNode": [], "targetSubjectsOf": [], "targetObjectsOf": [],
+      "severity": "sh:Warning", "deactivated": "",
+      "name_en": "windows", "description_en": "", "message_en": "A room's windows are ex:Window instances."
+    }
   ]
 }

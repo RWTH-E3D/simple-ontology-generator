@@ -66,3 +66,21 @@ def test_bundled_generator_runs_with_uv_run(tmp_path):
                          timeout=600)
     assert run.returncode == 0, run.stderr
     assert "Wrote tbox.json (JSON project)" in run.stdout
+
+
+def test_bundled_generator_writes_the_example_workbooks_shapes(tmp_path):
+    """The skill's own example workbook holds SHACL shapes; the bundled script writes them like the JSON."""
+    from rdflib import Graph
+    from rdflib.compare import isomorphic
+    from rdflib.namespace import RDF, SH
+    shutil.copy(SKILL / "assets/example.xlsx", tmp_path / "example.xlsx")
+    shutil.copy(SKILL / "assets/example.json", tmp_path / "example.json")
+    for name in ("example.xlsx", "example.json"):
+        run = subprocess.run([sys.executable, str(SKILL / "scripts/generate.py"), name, f"{name}.ttl", "--no-catalog"],
+                             cwd=tmp_path, capture_output=True, text=True)
+        assert run.returncode == 0, run.stderr
+        assert run.stderr == ""  # no warnings
+    workbook = Graph().parse(tmp_path / "example.xlsx.ttl")
+    assert len(set(workbook.subjects(RDF.type, SH.NodeShape))) == 1
+    assert len(set(workbook.subjects(RDF.type, SH.PropertyShape))) == 3
+    assert isomorphic(workbook, Graph().parse(tmp_path / "example.json.ttl"))

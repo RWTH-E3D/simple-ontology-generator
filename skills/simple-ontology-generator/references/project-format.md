@@ -66,8 +66,9 @@ ontology from either input through the same code path.
   string, exactly as in Excel. Missing keys, `null` and `""` mean "empty".
 - In JSON every sheet is optional. In Excel `metadata`, `classes`,
   `object_properties` and `data_properties` are required; `restrictions`,
-  `annotation_properties` and `datatypes` are optional. Every column except
-  `id` / `class_id` is optional.
+  `annotation_properties`, `datatypes`, `node_shapes` and `property_shapes`
+  are optional. Every column except `id` / `class_id` (and `path` on
+  `property_shapes`) is optional.
 - `format` is optional; when present it must be `simple-ontology/1`.
 - `layout` is GUI state only and is ignored by the generator. Unknown top-level
   keys are ignored as well. Layout keys are class ids (or external term ids);
@@ -124,7 +125,7 @@ texts. For other quoted literal annotations, its language input edits the
 `@lang` suffix while the project stores the usual `PROPERTY="text"@lang` entry.
 
 - Exports name the standard built-in bindings explicitly. A JSON export written by
-  the GUI or the generator adds `rdf`, `rdfs`, `owl`, `xsd`, `skos` and `dcterms` as
+  the GUI or the generator adds `rdf`, `rdfs`, `owl`, `xsd`, `skos`, `dcterms` and `sh` as
   `prefix=namespaceIRI` entries in `metadata.prefixes` when the project does not
   declare them itself, once each, next to the project's own bindings; declared
   bindings are kept as written and never duplicated. Turtle exports declare every
@@ -268,7 +269,9 @@ the inverse of the builder for the subset it supports:
   property range an `rdfs:Datatype` union),
   `owl:inverseOf`, characteristics, and the "Property axioms" section for applicable term kinds;
 - `rdfs:subClassOf` restrictions → `restrictions` rows (qualified cardinalities
-  and union fillers included; union members keep their RDF list order).
+  and union fillers included; union members keep their RDF list order);
+- SHACL shapes of the subset in "SHACL shapes" → `node_shapes` and
+  `property_shapes` rows.
 
 Ids are written as CURIEs where a prefix is bound, else as absolute IRIs. Rows
 are sorted by id. A literal that a fixed column cannot hold exactly, such as a
@@ -280,6 +283,107 @@ Every triple the importer does not map is reported as a warning
 ("not imported: …", one per triple, then the total count) — nothing is dropped
 silently. Building the imported JSON again must give an isomorphic graph for
 any ontology produced by this generator.
+
+## SHACL shapes (`node_shapes`, `property_shapes`)
+
+SHACL shapes check instance data (an ABox) against fixed rules, while the OWL
+sheets describe the vocabulary. The two optional shape sheets are written into
+the same graph, so an exported Turtle file holds the ontology and its shapes.
+The Canvas edits them in its Shapes view; see [Help](help.md).
+
+```json
+"node_shapes": [
+  { "id": "ex:RoomShape", "targetClass": ["ex:Room"], "property": ["ex:IdentifierShape"],
+    "name_en": "Room", "message_en": "" }
+],
+"property_shapes": [
+  { "id": "ex:IdentifierShape", "path": "ex:identifier", "minCount": "1", "maxCount": "1",
+    "pattern": "^[A-Z]{2}-[0-9]+$" },
+  { "shape": "ex:RoomShape", "path": "ex:area", "maxCount": "1", "datatype": "xsd:decimal",
+    "minExclusive": "0", "message_en": "The area is one positive decimal number." }
+]
+```
+
+```turtle
+ex:RoomShape a sh:NodeShape ; sh:targetClass ex:Room ; sh:name "Room"@en ;
+    sh:property ex:IdentifierShape ,
+        [ a sh:PropertyShape ; sh:path ex:area ; sh:maxCount 1 ; sh:datatype xsd:decimal ;
+          sh:minExclusive 0 ; sh:message "The area is one positive decimal number."@en ] .
+ex:IdentifierShape a sh:PropertyShape ; sh:path ex:identifier ;
+    sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[A-Z]{2}-[0-9]+$" .
+```
+
+### `node_shapes` (`sh:NodeShape`)
+
+| column | values | RDF |
+|---|---|---|
+| `id` | required, CURIE/IRI | the shape |
+| `targetClass` | multi, classes | `sh:targetClass` |
+| `targetNode` | multi, values (see below) | `sh:targetNode` |
+| `targetSubjectsOf`, `targetObjectsOf` | multi, properties | `sh:targetSubjectsOf`, `sh:targetObjectsOf` |
+| `property` | multi, ids of property shapes **with an id** in this project | `sh:property` |
+| `severity` | `sh:Violation`, `sh:Warning` or `sh:Info`; empty = Violation | `sh:severity` |
+| `deactivated` | `true`/`false`, empty = false | `sh:deactivated true` |
+| `name`, `description`, `message` | text, also `<name>_<lang>` such as `message_en` | `sh:name`, `sh:description`, `sh:message` |
+
+### `property_shapes` (`sh:PropertyShape`)
+
+A property shape constrains the values of one property on each focus node.
+
+- **Inline** (no `id`): a blank node of the node shape named in `shape`, like
+  `class_id` in `restrictions`. `shape` is required then.
+- **Shared** (with an `id`): a named shape that node shapes list in their
+  `property` column, so several node shapes can use it. It may also name an
+  owner in `shape`, or have targets of its own (a standalone property shape).
+
+| column | values | RDF |
+|---|---|---|
+| `id` | optional, CURIE/IRI | a named shape; empty = blank node |
+| `shape` | the owning node shape's `id` | `<shape> sh:property <this>` |
+| `path` | required, one property (CURIE/IRI) | `sh:path` |
+| `minCount`, `maxCount` | non-negative integer | `sh:minCount`, `sh:maxCount` (`xsd:integer`) |
+| `datatype` | one datatype | `sh:datatype` |
+| `class` | multi, classes (all must hold) | `sh:class` |
+| `nodeKind` | `sh:IRI`, `sh:BlankNode`, `sh:Literal`, `sh:BlankNodeOrIRI`, `sh:BlankNodeOrLiteral`, `sh:IRIOrLiteral` | `sh:nodeKind` |
+| `pattern`, `flags` | regular expression; flags from `s`, `m`, `i`, `x`, `q` (need a pattern) | `sh:pattern`, `sh:flags` |
+| `minLength`, `maxLength` | non-negative integer | `sh:minLength`, `sh:maxLength` |
+| `minInclusive`, `maxInclusive`, `minExclusive`, `maxExclusive` | a literal (see below) | the same `sh:` predicates |
+| `in` | multi, values | `sh:in ( … )` (an RDF list in the given order) |
+| `hasValue` | one value | `sh:hasValue` |
+| `targetClass`, `targetNode`, `targetSubjectsOf`, `targetObjectsOf` | as on node shapes | targets of a standalone property shape |
+| `severity`, `deactivated`, `name`, `description`, `message` | as on node shapes | the same `sh:` predicates |
+
+Values (`targetNode`, `in`, `hasValue`, the four range columns) use the
+syntax of custom annotations: `"text"`, `"text"@lang`, `"lexical"^^datatype`,
+an integer, a decimal, `true`/`false`, a CURIE or `<IRI>`. Text must be
+quoted (`"red"`, not `red`); the range columns only take literals. In a
+workbook cell, `;` separates values outside quotes, so `"a; b"; "c"` is two
+values.
+
+Checks (errors name the sheet and row, e.g. `property_shapes row 2: ...`):
+
+- shape ids are unique across both sheets; a shape may share its IRI with a
+  class of this project, but not with a property or datatype. The class is
+  then itself the shape (an implicit class target): the Canvas's validator,
+  pySHACL, checks every instance of that class;
+- `targetClass` and `class` must be classes, `datatype` a datatype, `path`
+  and the subjects/objects-of targets properties (not a class or datatype),
+  in the same way as the OWL sheets are checked;
+- `property` entries must be shared property shapes of this project, and
+  `shape` must be a node shape of this project.
+
+Warnings: a node shape without a target that is not also a class, a shared
+property shape no node shape uses and without a target, `minCount` greater
+than `maxCount` (or `minLength` greater than `maxLength`).
+
+Out of scope for now: complex paths (`sh:inversePath`, sequence and
+alternative paths), nested shapes (`sh:node`, `sh:and`, `sh:or`, `sh:not`,
+`sh:xone`, `sh:qualifiedValueShape`, property shapes inside property shapes),
+`sh:closed`, and SHACL rules and SPARQL constraints. On import they stay in the
+"not imported" report. A property shape with a complex path is not imported at
+all, so its constraints are reported rather than attached to the wrong
+property. Imported blank-node property shapes without `a sh:PropertyShape`
+gain that type when the project is built again; nothing else is added.
 
 ## Domain / range mode
 

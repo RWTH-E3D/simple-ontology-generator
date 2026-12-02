@@ -17,6 +17,10 @@
       <span id="onto-title">Untitled ontology</span>
       <span id="onto-sub" class="mono muted"></span>
     </button>
+    <div class="view-switch" role="group" aria-label="View">
+      <button type="button" id="view-canvas" aria-pressed="true" title="Classes and properties on the canvas"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="8" height="6" rx="1.5"/><rect x="13" y="14" width="8" height="6" rx="1.5"/><path d="M7 10v4h6"/></svg>Canvas</button>
+      <button type="button" id="view-shapes" aria-pressed="false" title="SHACL shapes that check instance data"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4v5c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V7z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Shapes <span id="shapes-count" class="view-count"></span></button>
+    </div>
     <div class="group">
       <button type="button" class="icon-btn" id="undo-btn" aria-label="Undo" title="Undo (Ctrl+Z)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
       <button type="button" class="icon-btn" id="redo-btn" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
@@ -80,6 +84,8 @@
       <div id="connect-menu" class="menu" role="menu" hidden></div>
     </main>
 
+    <section id="shapes-view" class="shapes-view" aria-label="SHACL shapes" hidden></section>
+
     <aside id="inspector" class="inspector" aria-label="Inspector"></aside>
   </div>
 
@@ -98,6 +104,9 @@
 <datalist id="dl-dps"></datalist>
 <datalist id="dl-annprops"></datalist>
 <datalist id="dl-datatypes"></datalist>
+<datalist id="dl-preds"></datalist>
+<datalist id="dl-nodeshapes"></datalist>
+<datalist id="dl-propshapes"></datalist>
 <script src="open-imports.js"></script>
 <script src="app.js"></script>
 </body>

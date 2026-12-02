@@ -169,6 +169,48 @@ def build_bundle(request) -> tuple[bytes, list[str]]:
     return buffer.getvalue(), warnings
 
 
+# ---- SHACL validation of instance data (docs/help.md, "Validate data with SHACL") ----
+
+MAX_REPORT_RESULTS = 1000
+
+
+def validate_shacl(request) -> dict:
+    """Validate an instance data graph against the project's SHACL shapes with pySHACL.
+
+    request is {"project": {...}, "data": "<RDF text>", "format": "ttl",
+    "includeOntology": true}. With includeOntology the ontology's own triples are
+    added to the data graph, so rdfs:subClassOf reaches sh:targetClass instances of
+    sub-classes. Nothing is fetched: owl:imports are not followed and remote
+    JSON-LD contexts are rejected.
+    """
+    if not isinstance(request, dict) or not isinstance(request.get("project"), dict):
+        raise ValueError('Validation request must be an object with a "project" object')
+    data, fmt_name = request.get("data"), request.get("format")
+    if not isinstance(data, str) or not data.strip():
+        raise ValueError("Choose a data file to validate: the request has no instance data")
+    if not isinstance(fmt_name, str) or not fmt_name:
+        raise ValueError("The validation request needs the data format, e.g. ttl")
+    include_ontology = request.get("includeOntology", True)
+    if not isinstance(include_ontology, bool):
+        raise ValueError("includeOntology must be true or false")
+    warnings: list[str] = []
+    requested = fmt_name.lower().lstrip(".")
+    fmt = generator.RDF_SUFFIXES.get(f".{requested}", requested)
+    if fmt not in generator.RDF_SUFFIXES.values():
+        raise ValueError(f"Unsupported data format {fmt_name!r}; use one of "
+                         f"{', '.join(sorted(s.lstrip('.') for s in generator.RDF_SUFFIXES))}")
+    if fmt == "json-ld":
+        generator.reject_remote_jsonld_contexts(data)
+    try:
+        data_graph = Graph().parse(data=data, format=fmt)
+    except Exception as exc:
+        raise ValueError(f"Could not parse the data as {fmt}: {exc}") from exc
+    report = generator.validate_data(request["project"], data_graph, include_ontology, warnings)
+    report["results"] = report["results"][:MAX_REPORT_RESULTS]
+    report["warnings"] = warnings
+    return report
+
+
 class Handler(SimpleHTTPRequestHandler):
     """Serve GUI files and process JSON project API requests."""
 
@@ -190,7 +232,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _do_post(self) -> None:
         endpoint = urlsplit(self.path)
-        if endpoint.path not in ("/api/ttl", "/api/validate", "/api/import", "/api/imports", "/api/bundle"):
+        if endpoint.path not in ("/api/ttl", "/api/validate", "/api/import", "/api/imports", "/api/bundle",
+                                 "/api/validate-shacl"):
             self.send_error(404)
             return
         if self.headers.get("X-Ontology-Canvas") != "1":
@@ -225,6 +268,13 @@ class Handler(SimpleHTTPRequestHandler):
                 generator.build_from_rows(project)
                 self._send_json(200, {"project": project, "warnings": warnings})
                 return
+            elif endpoint.path == "/api/validate-shacl":
+                try:
+                    report = validate_shacl(json.loads(self.rfile.read(length)))
+                except RuntimeError as error:
+                    self._send_json(501, {"error": str(error)})
+                    return
+                self._send_json(200, report)
             elif endpoint.path == "/api/imports":
                 project = json.loads(self.rfile.read(length))
                 imports = generator.imported_terms(project, self.server.import_resolver)

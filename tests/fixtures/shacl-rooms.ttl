@@ -1,0 +1,7 @@
+# Instance data for the SHACL shapes of data/example.json (docs/help.md):
+# 3 violations and 1 warning against ex:RoomShape and ex:IdentifierShape.
+@prefix ex: <https://example.org/building#> .
+
+ex:room-12 a ex:Room .
+ex:room-14 a ex:Room ; ex:identifier "rm-14" ; ex:area -3.0 .
+ex:room-20 a ex:Room ; ex:identifier "RM-20" ; ex:hasWindow ex:door-3 .

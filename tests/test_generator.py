@@ -287,7 +287,7 @@ def test_exported_prefixes_keep_declared_bindings_once():
         "ex=https://example.org/terms/", "rdf=http://www.w3.org/1999/02/22-rdf-syntax-ns#",
         "rdfs=http://www.w3.org/2000/01/rdf-schema#", "owl=http://www.w3.org/2002/07/owl#",
         "xsd=http://www.w3.org/2001/XMLSchema#", "skos=http://www.w3.org/2004/02/skos/core#",
-        "dcterms=http://purl.org/dc/terms/",
+        "dcterms=http://purl.org/dc/terms/", "sh=http://www.w3.org/ns/shacl#",
     ]
 
 
@@ -338,6 +338,7 @@ def test_written_ttl_declares_every_used_prefix(tmp_path):
         "object_properties": [], "data_properties": [{"id": "ex:area", "domain": ["ex:A"], "range_datatype": "xsd:decimal"},
                                                         {"id": "ex:speaker", "domain": ["ex:A"], "range_datatype": "rdf:langString"}],
         "annotation_properties": [], "datatypes": [], "restrictions": [],
+        "node_shapes": [{"id": "ex:AShape", "targetClass": ["ex:A"]}],
     }), encoding="utf-8")
     out = tmp_path / "out.ttl"
     assert gen.main([str(source), str(out)]) == 0

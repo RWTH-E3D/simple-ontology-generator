@@ -15,7 +15,7 @@ from pathlib import Path
 import pandas as pd
 from rdflib import BNode, Graph, Namespace, URIRef, Literal
 from rdflib.collection import Collection
-from rdflib.namespace import RDF, RDFS, OWL, XSD, SKOS, DCTERMS
+from rdflib.namespace import RDF, RDFS, OWL, XSD, SKOS, DCTERMS, SH
 from rdflib.term import _is_valid_uri
 
 # ---- Prefixes ----
@@ -25,17 +25,19 @@ BUILTIN_NS = {
     "rdfs": RDFS,
     "owl": OWL,
     "skos": SKOS,
-    "dcterms": DCTERMS
+    "dcterms": DCTERMS,
+    "sh": SH,
 }
 # The standard built-in bindings, in the order an export writes them.
-BUILTIN_PREFIX_ORDER = ("rdf", "rdfs", "owl", "xsd", "skos", "dcterms")
+BUILTIN_PREFIX_ORDER = ("rdf", "rdfs", "owl", "xsd", "skos", "dcterms", "sh")
 BUILTIN_PREFIXES = {prefix: str(BUILTIN_NS[prefix]) for prefix in BUILTIN_PREFIX_ORDER}
 
 PREFIX_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]*")
 SCHEME_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
 
 SHEETS = ("metadata", "classes", "object_properties", "data_properties")
-ALL_SHEETS = (*SHEETS, "restrictions", "annotation_properties", "datatypes")
+SHAPE_SHEETS = ("node_shapes", "property_shapes")
+ALL_SHEETS = (*SHEETS, "restrictions", "annotation_properties", "datatypes", *SHAPE_SHEETS)
 LEGACY_COLUMNS = ("OWL_restriction_Property", "OWL_restriction_constraint", "OWL_restriction_Class")
 RESTRICTION_COLUMNS = ("class_id", "property", "constraint", "value", "onClass", "onDataRange")
 MULTI_COLUMNS = {
@@ -46,6 +48,8 @@ MULTI_COLUMNS = {
     "data_properties": ("domain", "parent", "characteristics", "equivalentTo", "disjointWith"),
     "annotation_properties": ("parent",),
     "datatypes": (),
+    "node_shapes": ("targetClass", "targetNode", "targetSubjectsOf", "targetObjectsOf", "property"),
+    "property_shapes": ("class", "in", "targetClass", "targetNode", "targetSubjectsOf", "targetObjectsOf"),
 }
 SINGLE_COLUMNS = {
     "metadata": ("title", "titleLang", "description", "descriptionLang", "prefix", "defaultPrefix", "ontoIRI", "versionInfo", "versionIRI", "createdOn", "license"),
@@ -57,6 +61,10 @@ SINGLE_COLUMNS = {
     "restrictions": RESTRICTION_COLUMNS,
     "annotation_properties": ("id",),
     "datatypes": ("id",),
+    "node_shapes": ("id", "severity", "deactivated"),
+    "property_shapes": ("id", "shape", "path", "datatype", "nodeKind", "minCount", "maxCount",
+                        "minLength", "maxLength", "minInclusive", "maxInclusive", "minExclusive",
+                        "maxExclusive", "pattern", "flags", "hasValue", "severity", "deactivated"),
 }
 # Columns holding one IRI, or several combined with owl:unionOf: a string in
 # JSON when there is one value, a list when there are several.
@@ -76,6 +84,24 @@ OBJECT_CHARACTERISTICS = (
     "owl:IrreflexiveProperty",
 )
 DATA_CHARACTERISTICS = ("owl:FunctionalProperty",)
+
+# ---- SHACL shapes (docs/json-format.md, "SHACL shapes") ----
+# Language-tagged text columns of both shape sheets: <name> or <name>_<lang>.
+SHAPE_TEXT = {"name": SH.name, "description": SH.description, "message": SH.message}
+SHAPE_TARGETS = {"targetClass": SH.targetClass, "targetNode": SH.targetNode,
+                 "targetSubjectsOf": SH.targetSubjectsOf, "targetObjectsOf": SH.targetObjectsOf}
+# Non-negative integers, written as xsd:integer literals.
+SHAPE_COUNTS = {"minCount": SH.minCount, "maxCount": SH.maxCount,
+                "minLength": SH.minLength, "maxLength": SH.maxLength}
+# Literals compared with the value nodes.
+SHAPE_RANGES = {"minInclusive": SH.minInclusive, "maxInclusive": SH.maxInclusive,
+                "minExclusive": SH.minExclusive, "maxExclusive": SH.maxExclusive}
+SHAPE_NODE_KINDS = ("sh:IRI", "sh:BlankNode", "sh:Literal", "sh:BlankNodeOrIRI",
+                    "sh:BlankNodeOrLiteral", "sh:IRIOrLiteral")
+SHAPE_SEVERITIES = ("sh:Violation", "sh:Warning", "sh:Info")
+# Multi-valued shape columns whose values may be quoted literals: ';' inside quotes stays.
+SHAPE_VALUE_LISTS = ("in", "targetNode")
+SHACL_FLAGS = set("smixq")
 
 VALUE_RESTRICTIONS = {
     "owl:someValuesFrom": OWL.someValuesFrom,
@@ -197,9 +223,14 @@ def union_cell(values: list[str]):
 
 def split_annotations(value) -> list[str]:
     """Split annotation entries at semicolons outside quoted literals."""
+    return split_quoted(value, "annotations")
+
+
+def split_quoted(value, column: str) -> list[str]:
+    """Split a multi-valued cell at semicolons outside quoted literals."""
     if isinstance(value, list):
         if not all(isinstance(item, str) for item in value):
-            raise ValueError("annotations: multi-valued column must be a list of strings")
+            raise ValueError(f"{column}: multi-valued column must be a list of strings")
         return [item.strip() for item in value if item.strip()]
     value = text(value)
     parts, start, quoted, escaped = [], 0, False, False
@@ -214,9 +245,22 @@ def split_annotations(value) -> list[str]:
             parts.append(value[start:index].strip())
             start = index + 1
     if quoted:
-        raise ValueError("annotations: unterminated quoted value")
+        raise ValueError(f"{column}: unterminated quoted value")
     parts.append(value[start:].strip())
     return [part for part in parts if part]
+
+
+def shape_text_column(column: str) -> tuple[str, str | None] | None:
+    """Return the SHACL text name and language of a shape column such as message_en."""
+    if column in SHAPE_TEXT:
+        return column, None
+    for name in SHAPE_TEXT:
+        if column.startswith(name + "_"):
+            lang = column[len(name) + 1:]
+            if not LANG_RE.fullmatch(lang):
+                raise ValueError(f"invalid language tag in column {column!r}")
+            return name, lang
+    return None
 
 
 def annotation_column(column: str) -> tuple[str, str | None] | None:
@@ -619,9 +663,12 @@ def load_excel(path: Path) -> dict[str, list[tuple[int, dict]]]:
             raise ValueError(f"{name}: missing required column 'id'")
     if "restrictions" in frames and "class_id" not in frames["restrictions"].columns:
         raise ValueError("restrictions: missing required column 'class_id'")
-    for name in ("annotation_properties", "datatypes"):
+    for name in ("annotation_properties", "datatypes", "node_shapes"):
         if name in frames and "id" not in frames[name].columns and not frames[name].empty:
             raise ValueError(f"{name}: missing required column 'id'")
+    if "property_shapes" in frames and "path" not in frames["property_shapes"].columns \
+            and not frames["property_shapes"].empty:
+        raise ValueError("property_shapes: missing required column 'path'")
     return {name: list(_rows(frames[name])) if name in frames else [] for name in ALL_SHEETS}
 
 
@@ -644,6 +691,11 @@ def _check_single_columns(row: dict, sheet: str) -> None:
                 parsed = annotation_column(column)
                 if parsed and parsed[0] not in ANNOTATION_MULTI:
                     text(value, column)
+    elif sheet in SHAPE_SHEETS:
+        for column, value in row.items():
+            if column not in SINGLE_COLUMNS[sheet] and column not in MULTI_COLUMNS[sheet] \
+                    and shape_text_column(column):
+                text(value, column)
 
 
 def _add_characteristics(g: Graph, prop: URIRef, row: dict, allowed: tuple[str, ...]) -> None:
@@ -967,10 +1019,220 @@ def _property_scope_warnings(sheets: dict, ns: dict, warnings: list[str], notes:
                      f"{', '.join(external)}")
 
 
-def build_from_rows(sheets: dict, warnings: list[str] | None = None, notes: list[str] | None = None) -> Graph:
+def _in_column(column: str, parse, *args):
+    """Run a parser for one cell, naming the column in its error."""
+    try:
+        return parse(*args)
+    except ValueError as e:
+        raise ValueError(f"{column}: {e}") from e
+
+
+def _shape_value(value: str, ns: dict[str, Namespace]):
+    """A SHACL value: "text", "text"@lang, "lexical"^^datatype, a number, true/false, a CURIE or <IRI>."""
+    if not value.startswith('"') and ":" not in value and not value.startswith("<") and not \
+            re.fullmatch(r"[+-]?(?:\d+|\d+\.\d*|\.\d+)|true|false", value, re.IGNORECASE):
+        raise ValueError(f"{value!r} is neither a CURIE/IRI nor a literal; write text as \"quoted\"")
+    return _annotation_value(value, ns)
+
+
+def _shape_count(value: str) -> Literal:
+    """A non-negative integer as the xsd:integer literal SHACL expects."""
+    try:
+        number = float(value)
+    except ValueError:
+        number = -1.0
+    if number < 0 or not number.is_integer():
+        raise ValueError(f"expected a non-negative integer, got {value!r}")
+    return Literal(int(number))
+
+
+def _shape_property(value: str, ns: dict[str, Namespace], kinds: dict[URIRef, str]) -> URIRef:
+    """A predicate IRI used by sh:path or a subjects/objects-of target: anything but a class or datatype."""
+    iri = curie_to_iri(value, ns)
+    if kinds.get(iri) in ("classes", "datatypes") or _datatype(iri):
+        noun = "datatype" if kinds.get(iri) == "datatypes" or _datatype(iri) else "class"
+        raise ValueError(f"{value!r} is a {noun}, not a property")
+    return iri
+
+
+def _add_shape_common(g: Graph, node, row: dict, ns: dict[str, Namespace], kinds: dict[URIRef, str]) -> bool:
+    """Targets, severity, deactivated and text of a node or property shape; True if it has a target."""
+    targeted = False
+    for column, predicate in SHAPE_TARGETS.items():
+        values = split_quoted(row.get(column), column) if column in SHAPE_VALUE_LISTS else split_multi(row.get(column))
+        for value in values:
+            if column == "targetClass":
+                target = _in_column(column, _check_ref, value, "class", ns, kinds)
+            elif column == "targetNode":
+                target = _in_column(column, _shape_value, value, ns)
+            else:
+                target = _in_column(column, _shape_property, value, ns, kinds)
+            g.add((node, predicate, target))
+            targeted = True
+    severity = text(row.get("severity"), "severity")
+    if severity:
+        iri = _in_column("severity", curie_to_iri, severity, ns)
+        if iri not in {SH.Violation, SH.Warning, SH.Info}:
+            raise ValueError(f"severity: expected {', '.join(SHAPE_SEVERITIES)}, got {severity!r}")
+        g.add((node, SH.severity, iri))
+    deactivated = text(row.get("deactivated"), "deactivated").lower()
+    if deactivated not in ("", "true", "false"):
+        raise ValueError(f"deactivated: expected true or false, got {deactivated!r}")
+    if deactivated == "true":
+        g.add((node, SH.deactivated, Literal(True)))
+    for column, raw in row.items():
+        parsed = shape_text_column(column)
+        if parsed and text(raw, column):
+            name, lang = parsed
+            g.add((node, SHAPE_TEXT[name], Literal(text(raw, column), lang=lang)))
+    return targeted
+
+
+def _add_property_constraints(g: Graph, node, row: dict, ns: dict[str, Namespace],
+                              kinds: dict[URIRef, str]) -> None:
+    """The v1 constraint columns of a property shape."""
+    datatype = text(row.get("datatype"), "datatype")
+    if datatype:
+        g.add((node, SH.datatype, _in_column("datatype", _check_ref, datatype, "datatype", ns, kinds)))
+    for value in split_multi(row.get("class")):
+        g.add((node, SH["class"], _in_column("class", _check_ref, value, "class", ns, kinds)))
+    node_kind = text(row.get("nodeKind"), "nodeKind")
+    if node_kind:
+        iri = _in_column("nodeKind", curie_to_iri, node_kind, ns)
+        if iri not in {curie_to_iri(kind, BUILTIN_NS) for kind in SHAPE_NODE_KINDS}:
+            raise ValueError(f"nodeKind: expected one of {', '.join(SHAPE_NODE_KINDS)}, got {node_kind!r}")
+        g.add((node, SH.nodeKind, iri))
+    for column, predicate in SHAPE_COUNTS.items():
+        value = text(row.get(column), column)
+        if value:
+            g.add((node, predicate, _in_column(column, _shape_count, value)))
+    for column, predicate in SHAPE_RANGES.items():
+        value = text(row.get(column), column)
+        if value:
+            literal = _in_column(column, _shape_value, value, ns)
+            if not isinstance(literal, Literal):
+                raise ValueError(f"{column}: expected a literal such as 0, 2.5 or \"2020-01-01\"^^xsd:date, got {value!r}")
+            g.add((node, predicate, literal))
+    pattern, flags = text(row.get("pattern"), "pattern"), text(row.get("flags"), "flags")
+    if flags and not pattern:
+        raise ValueError("flags: flags need a pattern")
+    if flags and not set(flags) <= SHACL_FLAGS:
+        raise ValueError(f"flags: expected letters from 'smixq', got {flags!r}")
+    if pattern:
+        g.add((node, SH.pattern, Literal(pattern)))
+    if flags:
+        g.add((node, SH.flags, Literal(flags)))
+    values = split_quoted(row.get("in"), "in")
+    if values:
+        head = BNode()
+        Collection(g, head, [_in_column("in", _shape_value, value, ns) for value in values])
+        g.add((node, SH["in"], head))
+    has_value = text(row.get("hasValue"), "hasValue")
+    if has_value:
+        g.add((node, SH.hasValue, _in_column("hasValue", _shape_value, has_value, ns)))
+
+
+def _add_shapes(g: Graph, sheets: dict, ns: dict[str, Namespace], kinds: dict[URIRef, str],
+                warnings: list[str] | None, shape_nodes: dict | None) -> None:
+    """Write the node_shapes and property_shapes sheets as SHACL into the ontology graph.
+
+    ``shape_nodes`` maps each written shape node to (sheet, row) for validation reports.
+    """
+    if not any(sheets.get(sheet) for sheet in SHAPE_SHEETS):
+        return
+    shapes: dict[URIRef, tuple[str, str]] = {}   # named shape -> (sheet, where)
+    for sheet in SHAPE_SHEETS:
+        warned: set[str] = set()
+        for line, row in sheets.get(sheet, []):
+            where = f"{sheet} row {line}"
+            try:
+                _check_single_columns(row, sheet)
+                for column in row:
+                    if column in SINGLE_COLUMNS[sheet] or column in MULTI_COLUMNS[sheet] or shape_text_column(column):
+                        continue
+                    if warnings is not None and column not in warned:
+                        warnings.append(f"{where}: column {column!r} ignored (not a known {sheet} column)")
+                        warned.add(column)
+                ident = text(row.get("id"), "id")
+                if not ident:
+                    if sheet == "node_shapes":
+                        raise ValueError("missing id")
+                    continue
+                iri = curie_to_iri(ident, ns)
+                if iri in shapes:
+                    raise ValueError(f"duplicate id {ident!r} (already defined in {shapes[iri][1]})")
+                if kinds.get(iri) not in (None, "classes"):
+                    raise ValueError(f"id {ident!r} is already defined in {kinds[iri]}; "
+                                     "a shape can share its IRI only with a class")
+                shapes[iri] = (sheet, where)
+            except ValueError as e:
+                raise ValueError(f"{where}: {e}") from e
+
+    referenced: set[URIRef] = set()
+    for line, row in sheets.get("node_shapes", []):
+        where = f"node_shapes row {line}"
+        try:
+            shape = curie_to_iri(text(row.get("id")), ns)
+            g.add((shape, RDF.type, SH.NodeShape))
+            targeted = _add_shape_common(g, shape, row, ns, kinds)
+            for value in split_multi(row.get("property")):
+                iri = _in_column("property", curie_to_iri, value, ns)
+                if shapes.get(iri, ("",))[0] != "property_shapes":
+                    raise ValueError(f"property: {value!r} is not a property shape of this project "
+                                     "(property_shapes needs a row with this id)")
+                g.add((shape, SH.property, iri))
+                referenced.add(iri)
+            if shape_nodes is not None:
+                shape_nodes[shape] = ("node_shapes", line)
+            if warnings is not None and not targeted and kinds.get(shape) != "classes":
+                warnings.append(f"{where}: node shape {text(row.get('id'))!r} has no target "
+                                "(targetClass, targetNode, targetSubjectsOf or targetObjectsOf), so it checks nothing")
+        except ValueError as e:
+            raise ValueError(f"{where}: {e}") from e
+
+    for line, row in sheets.get("property_shapes", []):
+        where = f"property_shapes row {line}"
+        try:
+            ident = text(row.get("id"), "id")
+            node = curie_to_iri(ident, ns) if ident else BNode()
+            owner = text(row.get("shape"), "shape")
+            if owner:
+                owner_iri = _in_column("shape", curie_to_iri, owner, ns)
+                if shapes.get(owner_iri, ("",))[0] != "node_shapes":
+                    raise ValueError(f"shape: {owner!r} is not a node shape of this project")
+            elif not ident:
+                raise ValueError("a property shape without an id needs its node shape in the shape column")
+            path = text(row.get("path"), "path")
+            if not path:
+                raise ValueError("path is missing: a property shape constrains the values of one property")
+            g.add((node, RDF.type, SH.PropertyShape))
+            g.add((node, SH.path, _in_column("path", _shape_property, path, ns, kinds)))
+            if owner:
+                g.add((owner_iri, SH.property, node))
+            targeted = _add_shape_common(g, node, row, ns, kinds)
+            _add_property_constraints(g, node, row, ns, kinds)
+            if shape_nodes is not None:
+                shape_nodes[node] = ("property_shapes", line)
+            if warnings is not None:
+                label = repr(ident) if ident else f"on {path}"
+                if not owner and node not in referenced and not targeted:
+                    warnings.append(f"{where}: property shape {label} is not used by a node shape and has no target, "
+                                    "so it checks nothing")
+                for low, high in (("minCount", "maxCount"), ("minLength", "maxLength")):
+                    a, b = text(row.get(low)), text(row.get(high))
+                    if a and b and float(a) > float(b):
+                        warnings.append(f"{where}: property shape {label} has {low} {a} > {high} {b}; "
+                                        "no value can conform")
+        except ValueError as e:
+            raise ValueError(f"{where}: {e}") from e
+
+
+def build_from_rows(sheets: dict, warnings: list[str] | None = None, notes: list[str] | None = None,
+                    shape_nodes: dict | None = None) -> Graph:
     """Build an ontology graph from located rows or a JSON project object.
 
-    ``notes`` collects informational messages that are not problems.
+    ``notes`` collects informational messages that are not problems. ``shape_nodes``
+    receives the node of every SHACL shape with its (sheet, row).
     """
     if not isinstance(sheets, dict):
         raise ValueError("JSON project must be an object")
@@ -1096,6 +1358,7 @@ def build_from_rows(sheets: dict, warnings: list[str] | None = None, notes: list
                 cardinalities.append((prop, f"restrictions row {line}"))
         except ValueError as e:
             raise ValueError(f"restrictions row {line}: {e}") from e
+    _add_shapes(g, sheets, ns, kinds, warnings, shape_nodes)
     if warnings is not None:
         _collect_warnings(g, sheets, ns, cardinalities, warnings)
         _property_scope_warnings(sheets, ns, warnings, notes)
@@ -1139,9 +1402,15 @@ def _normalized_project(sheets: dict[str, list[tuple[int, dict]]]) -> dict:
                               if column in UNION_COLUMNS.get(sheet, ()) else text(row.get(column), column)
                               for column in SINGLE_COLUMNS[sheet]}
                 if sheet in MULTI_COLUMNS:
-                    normalized.update({column: split_multi(row.get(column))
+                    normalized.update({column: split_quoted(row.get(column), column)
+                                       if sheet in SHAPE_SHEETS and column in SHAPE_VALUE_LISTS
+                                       else split_multi(row.get(column))
                                        for column in MULTI_COLUMNS[sheet]
                                        if column not in LEGACY_COLUMNS})
+                if sheet in SHAPE_SHEETS:
+                    for column, value in row.items():
+                        if column not in normalized and shape_text_column(column):
+                            normalized[column] = text(value, column)
                 if sheet in TERM_SHEETS:
                     for column, value in row.items():
                         if column in normalized or column in LEGACY_COLUMNS or column in ("seeAlso", "deprecated", "annotations"):
@@ -1238,6 +1507,172 @@ def _valid_iso_date(value: str) -> bool:
         return date.fromisoformat(value).isoformat() == value
     except ValueError:
         return False
+
+
+def import_shapes(graph: Graph, project: dict, members: dict, identifier, take, single, cell_literal,
+                  spelling, ns: dict[str, Namespace], consumed: set) -> None:
+    """Map the v1 SHACL subset (docs/json-format.md, "SHACL shapes") to the shape sheets.
+
+    Node shapes are named sh:NodeShape subjects. Property shapes are named, or blank
+    nodes reached by exactly one sh:property of an imported node shape; both need one
+    plain IRI as sh:path. Triples outside this subset stay unconsumed, so import_graph
+    reports them as not imported.
+    """
+    terms = set().union(*(set(members[sheet]) for sheet in
+                          ("object_properties", "data_properties", "annotation_properties", "datatypes")))
+
+    def reparses(text_value: str | None, obj) -> bool:
+        try:
+            return text_value is not None and _shape_value(text_value, ns) == obj
+        except ValueError:
+            return False
+
+    def value_spelling(obj) -> str | None:
+        """How a value cell writes obj, if building it again gives the same term."""
+        if isinstance(obj, BNode):
+            return None
+        written = spelling(obj)
+        return written if reparses(written, obj) else None
+
+    def rdf_list(head) -> tuple[list, list[tuple]] | None:
+        """The members and triples of a well-formed, unshared RDF list of IRIs and literals."""
+        items, triples, current, seen = [], [], head, set()
+        while current != RDF.nil:
+            if not isinstance(current, BNode) or current in seen or len(list(graph.subject_predicates(current))) != 1:
+                return None
+            seen.add(current)
+            first, rest = list(graph.objects(current, RDF.first)), list(graph.objects(current, RDF.rest))
+            if len(first) != 1 or len(rest) != 1 or isinstance(first[0], BNode) or \
+                    set(graph.predicate_objects(current)) != {(RDF.first, first[0]), (RDF.rest, rest[0])}:
+                return None
+            items.append(first[0])
+            triples.extend(((current, RDF.first, first[0]), (current, RDF.rest, rest[0])))
+            current = rest[0]
+        return (items, triples) if items else None
+
+    def new_row(sheet: str) -> dict:
+        row = {column: "" for column in SINGLE_COLUMNS[sheet]}
+        row.update({column: [] for column in MULTI_COLUMNS[sheet]})
+        return row
+
+    def common(node, row: dict) -> None:
+        for column, predicate in SHAPE_TARGETS.items():
+            for obj in sorted(graph.objects(node, predicate), key=str):
+                if column == "targetNode":
+                    written = value_spelling(obj)
+                else:
+                    written = identifier(obj) if isinstance(obj, URIRef) else None
+                if written is not None:
+                    row[column].append(written)
+                    take(node, predicate, obj)
+        severity = single(node, SH.severity, lambda o: o in (SH.Violation, SH.Warning, SH.Info))
+        if severity is not None:
+            row["severity"] = identifier(severity)
+        if (node, SH.deactivated, Literal(True)) in graph:
+            row["deactivated"] = "true"
+            take(node, SH.deactivated, Literal(True))
+        for name, predicate in SHAPE_TEXT.items():
+            grouped: dict = {}
+            for obj in graph.objects(node, predicate):
+                if cell_literal(obj) and obj.datatype in (None, XSD.string, RDF.langString) and \
+                        (obj.language is None or LANG_RE.fullmatch(obj.language)):
+                    grouped.setdefault(obj.language, []).append(obj)
+            for lang, values in sorted(grouped.items(), key=lambda item: item[0] or ""):
+                obj = sorted(values, key=str)[0]
+                row[name + ("_" + lang if lang else "")] = str(obj)
+                take(node, predicate, obj)
+
+    string_literal = (lambda o: cell_literal(o) and not o.language and o.datatype in (None, XSD.string))
+    node_kinds = {curie_to_iri(kind, BUILTIN_NS) for kind in SHAPE_NODE_KINDS}
+
+    def constraints(node, row: dict) -> None:
+        datatype = single(node, SH.datatype, lambda o: isinstance(o, URIRef))
+        if datatype is not None:
+            row["datatype"] = identifier(datatype)
+        for obj in sorted(graph.objects(node, SH["class"]), key=str):
+            if isinstance(obj, URIRef):
+                row["class"].append(identifier(obj))
+                take(node, SH["class"], obj)
+        node_kind = single(node, SH.nodeKind, lambda o: o in node_kinds)
+        if node_kind is not None:
+            row["nodeKind"] = identifier(node_kind)
+        for column, predicate in SHAPE_COUNTS.items():
+            count = single(node, predicate, lambda o: isinstance(o, Literal) and reparses(str(o), o)
+                           and o.datatype == XSD.integer and str(o).isdigit())
+            if count is not None:
+                row[column] = str(count)
+        for column, predicate in SHAPE_RANGES.items():
+            bound = single(node, predicate, lambda o: isinstance(o, Literal) and value_spelling(o) is not None)
+            if bound is not None:
+                row[column] = value_spelling(bound)
+        pattern = single(node, SH.pattern, string_literal)
+        if pattern is not None:
+            row["pattern"] = str(pattern)
+            flags = single(node, SH.flags, lambda o: string_literal(o) and set(str(o)) <= SHACL_FLAGS)
+            if flags is not None:
+                row["flags"] = str(flags)
+        listed = single(node, SH["in"], lambda o: (found := rdf_list(o)) is not None
+                        and all(value_spelling(item) is not None for item in found[0]))
+        if listed is not None:
+            items, triples = rdf_list(listed)
+            row["in"] = [value_spelling(item) for item in items]
+            consumed.update(triples)
+        has_value = single(node, SH.hasValue, lambda o: value_spelling(o) is not None)
+        if has_value is not None:
+            row["hasValue"] = value_spelling(has_value)
+
+    node_shapes = sorted({s for s in graph.subjects(RDF.type, SH.NodeShape)
+                          if isinstance(s, URIRef) and s not in terms
+                          and (s, RDF.type, SH.PropertyShape) not in graph}, key=identifier)
+    node_rows = {}
+    for shape in node_shapes:
+        row = new_row("node_shapes")
+        row["id"] = identifier(shape)
+        take(shape, RDF.type, SH.NodeShape)
+        common(shape, row)
+        node_rows[shape] = row
+
+    def one_path(node) -> URIRef | None:
+        paths = list(graph.objects(node, SH.path))
+        return paths[0] if len(paths) == 1 and isinstance(paths[0], URIRef) else None
+
+    owned = {}   # anonymous property shape -> its node shape
+    named = set()
+    for shape in node_shapes:
+        for node in graph.objects(shape, SH.property):
+            if isinstance(node, BNode) and len(list(graph.subject_predicates(node))) == 1:
+                owned[node] = shape
+            elif isinstance(node, URIRef):
+                named.add(node)
+    named |= {s for s in graph.subjects(RDF.type, SH.PropertyShape) if isinstance(s, URIRef)}
+    named = {s for s in named if s not in terms and s not in node_rows}
+    candidates = [(node, None) for node in sorted(named, key=identifier)] + \
+        sorted(owned.items(), key=lambda item: (identifier(item[1]), identifier(one_path(item[0]) or RDF.nil),
+                                                sorted(str(o) for o in graph.objects(item[0], None))))
+    imported = set()
+    for node, owner in candidates:
+        path = one_path(node)
+        if path is None:
+            continue  # a complex or missing sh:path: the whole shape stays not imported
+        row = new_row("property_shapes")
+        row["id"] = identifier(node) if isinstance(node, URIRef) else ""
+        row["shape"] = identifier(owner) if owner is not None else ""
+        row["path"] = identifier(path)
+        take(node, SH.path, path)
+        if (node, RDF.type, SH.PropertyShape) in graph:
+            take(node, RDF.type, SH.PropertyShape)
+        if owner is not None:
+            take(owner, SH.property, node)
+        common(node, row)
+        constraints(node, row)
+        project["property_shapes"].append(row)
+        imported.add(node)
+    for shape, row in node_rows.items():
+        for node in sorted(graph.objects(shape, SH.property), key=str):
+            if isinstance(node, URIRef) and node in imported:
+                row["property"].append(identifier(node))
+                take(shape, SH.property, node)
+        project["node_shapes"].append(row)
 
 
 def import_graph(graph: Graph, warnings: list[str] | None = None) -> dict:
@@ -1356,7 +1791,8 @@ def import_graph(graph: Graph, warnings: list[str] | None = None) -> dict:
 
     project = {"format": "simple-ontology/1", "metadata": metadata,
                "classes": [], "object_properties": [], "data_properties": [],
-               "annotation_properties": [], "datatypes": [], "restrictions": []}
+               "annotation_properties": [], "datatypes": [], "restrictions": [],
+               "node_shapes": [], "property_shapes": []}
     kinds = (("classes", OWL.Class), ("object_properties", OWL.ObjectProperty),
              ("data_properties", OWL.DatatypeProperty),
              ("annotation_properties", OWL.AnnotationProperty),
@@ -1533,6 +1969,9 @@ def import_graph(graph: Graph, warnings: list[str] | None = None) -> dict:
                 pass
         return json.dumps(str(obj), ensure_ascii=False) + "^^" + identifier(obj.datatype)
 
+    import_shapes(graph, project, members, identifier, take, single, cell_literal, annotation_spelling,
+                  {prefix: Namespace(iri) for prefix, iri in bindings.items()}, consumed)
+
     annotation_rows = [(ontology, metadata)] + [
         (subject, row) for sheet, _ in kinds
         for subject, row in zip(members[sheet], project[sheet], strict=True)]
@@ -1545,7 +1984,7 @@ def import_graph(graph: Graph, warnings: list[str] | None = None) -> dict:
                      any(str(predicate).startswith(str(namespace)) for namespace in (RDFS, SKOS, DCTERMS)) or
                      predicate in (OWL.versionInfo, OWL.priorVersion, OWL.backwardCompatibleWith,
                                    OWL.incompatibleWith) or
-                     not any(str(predicate).startswith(str(namespace)) for namespace in (RDF, RDFS, OWL, XSD)))
+                     not any(str(predicate).startswith(str(namespace)) for namespace in (RDF, RDFS, OWL, XSD, SH)))
             if not known:
                 continue
             spelling = annotation_spelling(obj)
@@ -2029,6 +2468,93 @@ def write_graph(graph: Graph, output_path: Path, fmt: str, force: bool = False) 
     return len(graph)
 
 
+# ---- SHACL validation of instance data (--validate-data; /api/validate-shacl) ----
+
+SEVERITY_ORDER = {"Violation": 0, "Warning": 1, "Info": 2}
+# Exit status of the CLI when the data does not conform; the output file is still written.
+EXIT_NOT_CONFORMING = 3
+
+
+def validate_data(sheets: dict, data_graph: Graph, include_ontology: bool = True,
+                  warnings: list[str] | None = None) -> dict:
+    """Validate an instance data graph against the project's SHACL shapes with pySHACL.
+
+    With include_ontology the ontology's own triples (the project without its
+    shapes) join the data graph, so rdfs:subClassOf lets sh:targetClass reach
+    instances of sub-classes. owl:imports are not followed. Returns conforms,
+    counts by severity and every result, sorted, each naming the (sheet, row)
+    of the shape it came from.
+    """
+    shape_nodes: dict = {}
+    shapes = build_from_rows(sheets, warnings, shape_nodes=shape_nodes)
+    if not shape_nodes:
+        raise ValueError("The project has no SHACL shapes yet: add a node shape first")
+    try:
+        from pyshacl import validate
+    except ImportError as error:
+        raise RuntimeError("SHACL validation needs pySHACL: run the generator with `uv run`, "
+                           "or `pip install pyshacl`") from error
+    ontology = build_from_rows({**sheets, **{sheet: [] for sheet in SHAPE_SHEETS}}) if include_ontology else None
+    conforms, report, _ = validate(
+        data_graph, shacl_graph=shapes, ont_graph=ontology, inference="none", abort_on_first=False,
+        meta_shacl=False, advanced=False, do_owl_imports=False)
+    names = shapes.namespace_manager
+
+    def show(term) -> str:
+        if term is None:
+            return ""
+        if isinstance(term, URIRef):
+            try:
+                prefix, _, local = names.compute_qname(term, generate=False)
+                return f"{prefix}:{local}" if prefix else str(term)
+            except (KeyError, ValueError):
+                return str(term)
+        if isinstance(term, BNode):
+            return "[blank node]"
+        return term.n3(names)
+
+    results = []
+    for result in report.subjects(RDF.type, SH.ValidationResult):
+        source = report.value(result, SH.sourceShape)
+        located = shape_nodes.get(source)
+        severity = report.value(result, SH.resultSeverity)
+        component = show(report.value(result, SH.sourceConstraintComponent))
+        messages = sorted(str(m) for m in report.objects(result, SH.resultMessage))
+        results.append({
+            "severity": str(severity).rsplit("#", 1)[-1] if severity else "Violation",
+            "focusNode": show(report.value(result, SH.focusNode)),
+            "path": show(report.value(result, SH.resultPath)),
+            "value": show(report.value(result, SH.value)),
+            "message": messages[0] if messages else "",
+            "constraint": component.removeprefix("sh:").removesuffix("ConstraintComponent"),
+            "shape": {"sheet": located[0], "row": located[1]} if located else None,
+            "shapeId": show(source) if isinstance(source, URIRef) else "",
+        })
+    results.sort(key=lambda r: (SEVERITY_ORDER.get(r["severity"], 3), r["focusNode"], r["path"], r["constraint"]))
+    counts = {name: sum(r["severity"] == name for r in results) for name in SEVERITY_ORDER}
+    return {"conforms": bool(conforms), "results": results, "total": len(results), "counts": counts,
+            "dataTriples": len(data_graph), "includeOntology": include_ontology}
+
+
+def format_validation(report: dict, source: str, limit: int = 200) -> list[str]:
+    """The CLI's report lines: a summary, then one line per result (at most `limit`)."""
+    counts = report["counts"]
+    plural = lambda n, word: f"{n} {word}{'' if n == 1 else 's'}"  # noqa: E731
+    verdict = "conforms" if report["conforms"] else "does not conform"
+    lines = [f"Validated {source} ({report['dataTriples']} triples, "
+             f"{'ontology added' if report['includeOntology'] else 'data only'}): {verdict} — "
+             f"{plural(counts['Violation'], 'violation')}, {plural(counts['Warning'], 'warning')}, {counts['Info']} info"]
+    for r in report["results"][:limit]:
+        where = f"{r['shape']['sheet']} row {r['shape']['row']}" if r["shape"] else r["shapeId"] or "shape"
+        value = f" = {r['value']}" if r["value"] else ""
+        path = f" {r['path']}" if r["path"] else ""
+        lines.append(f"  {r['severity'].lower()}: {r['focusNode']}{path}{value}: {r['message'] or r['constraint']} "
+                     f"({r['constraint']}; {where})")
+    if report["total"] > limit:
+        lines.append(f"  … {report['total'] - limit} more result(s) not shown")
+    return lines
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse command line arguments."""
     parser = argparse.ArgumentParser(
@@ -2074,7 +2600,54 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Do not write catalog-v001.xml next to the generated ontology",
     )
+    parser.add_argument(
+        "--validate-data",
+        type=Path,
+        metavar="FILE",
+        help="After writing the output, validate this instance data file (.ttl, .nt, .jsonld, ...) against "
+             f"the project's SHACL shapes; exit status {EXIT_NOT_CONFORMING} if it does not conform",
+    )
+    parser.add_argument(
+        "--data-only",
+        action="store_true",
+        help="With --validate-data: do not add the ontology's own triples to the data graph "
+             "(then sh:targetClass does not reach instances of sub-classes)",
+    )
     return parser.parse_args(argv)
+
+
+PROJECT_SUFFIXES = (".xlsx", ".xlsm", ".xls", ".json")
+
+
+def _validation_data(args: argparse.Namespace) -> Graph | None:
+    """Parse the --validate-data file before anything is written, so a bad file writes nothing."""
+    if args.validate_data is None:
+        if args.data_only:
+            raise ValueError("--data-only only applies together with --validate-data")
+        return None
+    if args.input.suffix.lower() not in PROJECT_SUFFIXES:
+        raise ValueError("--validate-data needs a JSON project or an Excel workbook as input")
+    try:
+        import pyshacl  # noqa: F401  (checked early: validation runs after the output is written)
+    except ImportError as error:
+        raise ValueError("--validate-data needs pySHACL: run the generator with `uv run`, "
+                         "or `pip install pyshacl`") from error
+    if not args.validate_data.is_file():
+        raise FileNotFoundError(f"data file {args.validate_data} does not exist")
+    return load_rdf(args.validate_data)
+
+
+def _report_validation(args: argparse.Namespace, data_graph: Graph) -> int:
+    """Validate the data against the input's shapes, print the report; the CLI's exit status."""
+    sheets = load_excel(args.input) if args.input.suffix.lower() != ".json" else load_json(args.input)
+    try:
+        report = validate_data(sheets, data_graph, include_ontology=not args.data_only)
+    except (ValueError, RuntimeError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    for line in format_validation(report, str(args.validate_data)):
+        print(line)
+    return 0 if report["conforms"] else EXIT_NOT_CONFORMING
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2083,6 +2656,7 @@ def main(argv: list[str] | None = None) -> int:
     warnings: list[str] = []
     notes: list[str] = []
     try:
+        data_graph = _validation_data(args)
         if args.output.suffix.lower() == ".json":
             suffix = args.input.suffix.lower()
             if suffix in (".xlsx", ".xlsm", ".xls"):
@@ -2102,7 +2676,7 @@ def main(argv: list[str] | None = None) -> int:
             for warning in warnings:
                 print(f"warning: {warning}", file=sys.stderr)
             print(f"Wrote {args.output} (JSON project)")
-            return 0
+            return _report_validation(args, data_graph) if data_graph is not None else 0
         if args.input.suffix.lower() in RDF_SUFFIXES:
             raise ValueError("RDF input must have a .json output path; RDF to RDF conversion is not supported")
         resolver = ImportResolver(parse_import_map(args.import_map), args.catalog,
@@ -2123,7 +2697,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Wrote {args.output} ({count} triples)")
     if catalog is not None:
         print(f"Wrote {catalog}")
-    return 0
+    return _report_validation(args, data_graph) if data_graph is not None else 0
 
 
 if __name__ == "__main__":

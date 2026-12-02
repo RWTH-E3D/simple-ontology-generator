@@ -57,6 +57,71 @@ editable JSON project; the source file is not changed. Review any `not
 imported` notes after conversion, because some source triples may not fit the
 editable project format.
 
+### Check instance data with SHACL shapes
+
+SHACL shapes describe what instance data must look like, for example "every
+room has exactly one identifier such as RM-101". The ontology says what the
+terms mean; the shapes check a data file that uses them.
+
+1. Click **Shapes** in the header. The Shapes view replaces the canvas until
+   you click **Canvas**; the sidebar lists node shapes and shared property
+   shapes first.
+2. Click **+ Node shape**, or **+ Node shape** in a class's inspector to start
+   with that class as the target. A node shape picks its focus nodes: the
+   instances of classes, specific nodes, or the subjects or objects of a
+   property.
+3. In a node shape's card, click **+ Property constraint**. Each constraint
+   checks the values of one property: how many (min/max count), their
+   datatype, class or node kind, a range (greater than, at most, …), a
+   pattern and length, allowed values (`sh:in`) or a required value. Severity
+   and a message in one or more languages are optional.
+4. To use the same constraint in several node shapes, select it and click
+   **Make shareable…**, which gives it an id. In another node shape, click
+   **Reuse a shared shape…**.
+5. Click **Validate data…**, choose or drop an instance data file (`.ttl`,
+   `.nt`, `.n3`, `.jsonld`, `.rdf`, `.owl` or `.xml`), and click **Validate**.
+   Keep **Add this ontology to the data** checked (the default) when the data
+   uses sub-classes: the ontology's sub-class axioms then let a target class
+   reach instances of its sub-classes. Clear it to check the file alone.
+6. The report under the shapes says whether the data conforms and lists each
+   result with its severity, focus node, path, value and message. Click a
+   result to select the shape it came from. The report says when the shapes
+   have changed since the run; click **Validate again**.
+
+![The Shapes view with the example's ex:RoomShape and its node shape inspector](images/shacl-shapes-view.png)
+
+*Steps 1–2: the Shapes view and a node shape's inspector.*
+
+![The inspector of the ex:area property constraint: path, counts, datatype and range](images/shacl-property-constraint.png)
+
+*Step 3: a property constraint's inspector.*
+
+![A maxCount of "x" reported as an error in the Problems panel and the status bar](images/shacl-live-check.png)
+
+*Live checks: an invalid value is reported in the status bar and the Problems panel before validation or export.*
+
+![The class inspector of ex:Window with its SHACL shapes section and the + Node shape button](images/shacl-class-shapes.png)
+
+*A class's inspector lists the shapes that target it; **+ Node shape** starts one for the class.*
+
+![The Validate data with SHACL dialog with a chosen data file and the option to add the ontology](images/shacl-validate-dialog.png)
+
+*Step 5: the validation dialog.*
+
+![A validation report with 3 violations and 1 warning; the selected result shows its property constraint in the inspector](images/shacl-validation-report.png)
+
+*Step 6: the report under the shapes. The selected result's constraint is open in the inspector, with the result counts per constraint in the table.*
+
+The screenshots use `data/example.json` and the sample data file
+[`tests/fixtures/shacl-rooms.ttl`](../tests/fixtures/shacl-rooms.ttl).
+
+Validation runs on the local server with pySHACL (the command line can do the
+same: see "Validate instance data from the command line"). The data file is sent only
+to that server and is not saved in the project. The shapes are saved in the
+JSON project and exported with the ontology by **Export TTL**. For the
+columns, the supported SHACL subset and the checks, see
+[JSON and workbook format](json-format.md#shacl-shapes-node_shapes-property_shapes).
+
 ### Work with several ontologies
 
 Use **New** or **Open JSON** to create another tab. In one project's **Imports**
@@ -103,6 +168,34 @@ Errors name the sheet and row; OWL 2 DL warnings do not stop valid RDF from
 being written. RDF import reports unsupported statements as `not imported`
 notes. JSON-LD import requires inline contexts. See [Local imports](imports.md)
 for catalog behavior and [Project format](json-format.md) for validation rules.
+
+### Validate instance data from the command line
+
+`--validate-data FILE` checks an instance data file (`.ttl`, `.nt`, `.n3`,
+`.jsonld`, `.rdf`, `.owl` or `.xml`) against the input project's SHACL shapes,
+the same check as **Validate data…** in the Canvas. The input must be a JSON
+project or a workbook; the output is written first, as without the option:
+
+```bash
+uv run python scripts/simple-ontology-generator.py data/example.xlsx /tmp/example.ttl --validate-data tests/fixtures/shacl-rooms.ttl
+```
+
+```text
+Wrote /tmp/example.ttl (146 triples)
+Validated tests/fixtures/shacl-rooms.ttl (7 triples, ontology added): does not conform — 3 violations, 1 warning, 0 info
+  violation: ex:room-12 ex:identifier: Give exactly one identifier such as RM-101. (MinCount; property_shapes row 2)
+  violation: ex:room-14 ex:area = "-3.0"^^xsd:decimal: The area is one positive decimal number. (MinExclusive; property_shapes row 3)
+  ...
+```
+
+Each result names its focus node, path, value, message, constraint and the
+shape's row (the Excel row number for a workbook, the 1-based list position for
+JSON). The exit status is `0` when the data conforms, `3` when it does not (any
+result, also a warning, breaks conformance), and `1` for an error, in which case
+nothing is written. The data file is parsed before the output is written.
+By default the ontology is added to the data graph, so a target class also
+reaches instances of its sub-classes; `--data-only` checks the file alone.
+Up to 200 results are listed.
 
 JSON is the primary project format: the Canvas saves it, and new features are
 added there first. An Excel workbook is an alternative for people who prefer to
@@ -174,6 +267,7 @@ server is intended for local use.
 | `POST /api/import?format=ttl` | RDF text | Editable JSON project and import notes |
 | `POST /api/imports` | JSON project | Status and terms of mapped imports |
 | `POST /api/bundle` | A `projects` list of named JSON projects | ZIP of Turtle files and a relative-path catalog |
+| `POST /api/validate-shacl` | `{"project": …, "data": "<RDF text>", "format": "ttl", "includeOntology": true}` | `conforms`, `counts` by severity, and `results` (severity, focus node, path, value, message, constraint, and the shape's sheet and row) |
 
 The request and bundle limits are defined in
 [`scripts/gui-server.py`](../scripts/gui-server.py). For import resolution and
@@ -195,6 +289,7 @@ Playwright image. If **Export TTL** or **Export bundle** says it needs a server,
 open the Canvas at `http://127.0.0.1:8765` after starting
 `scripts/gui-server.py`, rather than opening `gui/index.html` as a file. If an
 import says it is unmapped, start the server with `--import-map` or `--catalog`
-for that ontology IRI. If an imported TTL works in the Canvas but not in
+for that ontology IRI. If **Validate data…** reports that pySHACL is not
+installed, run `uv sync` and restart the server. If an imported TTL works in the Canvas but not in
 Protégé, check that the `owl:imports` IRI exactly matches the catalog entry,
 and keep the catalog next to the extracted Turtle files.

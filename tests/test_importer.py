@@ -203,7 +203,7 @@ def test_complete_json_and_workbook_round_trip(tmp_path):
         pd.DataFrame([source["metadata"]]).map(lambda value: "; ".join(value) if isinstance(value, list) else value).to_excel(
             writer, sheet_name="metadata", index=False)
         for sheet in gen.ALL_SHEETS[1:]:
-            if sheet in ("annotation_properties", "datatypes") and not source[sheet]:
+            if sheet in ("annotation_properties", "datatypes", *gen.SHAPE_SHEETS) and not source.get(sheet):
                 continue
             rows = [{key: "; ".join(value) if isinstance(value, list) else value for key, value in row.items()}
                     for row in source[sheet]]
@@ -294,7 +294,7 @@ def test_new_property_axioms_and_annotations_round_trip(tmp_path):
         pd.DataFrame([workbook_source["metadata"]]).map(lambda v: "; ".join(v) if isinstance(v, list) else v).to_excel(
             writer, sheet_name="metadata", index=False)
         for sheet in gen.ALL_SHEETS[1:]:
-            if sheet == "datatypes" and not workbook_source[sheet]:
+            if sheet in ("datatypes", *gen.SHAPE_SHEETS) and not workbook_source.get(sheet):
                 continue
             rows = [{key: "; ".join(value) if isinstance(value, list) else value
                      for key, value in row.items()} for row in workbook_source[sheet]]

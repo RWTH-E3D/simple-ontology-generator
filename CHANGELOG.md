@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.2.0
+
+### SHACL shapes
+
+- New optional `node_shapes` and `property_shapes` sheets (JSON and Excel):
+  node shapes with targets, severity, deactivated and language-tagged
+  name/description/message; property shapes on one property path with
+  `minCount`/`maxCount`, `datatype`, `class`, `nodeKind`, `pattern`/`flags`,
+  `minLength`/`maxLength`, the four range constraints, `in` and `hasValue`.
+  Inline property shapes are blank nodes of their node shape; shared ones have
+  an id and can be listed by several node shapes.
+- The generator writes them as SHACL into the ontology graph, with errors that
+  name the sheet and row; the importer maps the same subset back and reports
+  the rest (complex paths, nested shapes, rules) as not imported.
+- Canvas: a Shapes view next to the canvas, with inspectors, live checks and
+  shortcuts from a class to its shapes.
+- Validate an instance data file with pySHACL from the command line
+  (`--validate-data FILE`, exit status 3 when it does not conform; `--data-only`
+  leaves the ontology out of the data graph) and from the Canvas
+  (`POST /api/validate-shacl`), optionally with the ontology added to the
+  data graph; the report links each result to its shape.
+- `sh` is a standard built-in prefix: JSON exports list
+  `sh=http://www.w3.org/ns/shacl#` next to the other built-ins.
+- New dependency pySHACL 0.40, which needs rdflib 7.6; the skill's script
+  header lists it too.
+
 ## v0.1.0
 
 First public release.
