@@ -146,7 +146,8 @@ const check = (cond, msg) => { console.log(`${cond ? "PASS" : "FAIL"}  ${msg}`);
 
   // ---- 3. Build a small ontology by interaction.
   acceptDialog();
-  await page.click("#new-btn");
+  await page.click("#tab-add");
+  await page.getByRole("button", { name: "New ontology" }).click();
   await page.waitForFunction(() => window.__ontologyCanvas.project.classes.length === 0);
   const box = await page.locator("#canvas").boundingBox();
   await page.mouse.dblclick(box.x + 250, box.y + 200);
@@ -248,7 +249,7 @@ const check = (cond, msg) => { console.log(`${cond ? "PASS" : "FAIL"}  ${msg}`);
   await page.click(".edge-label.op");
   check((await page.locator(".insp-kind").innerText()).toLowerCase().includes("object property"), "click edge label opens property inspector");
   await page.screenshot({ path: path.join(OUT, "built.png") });
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#ttl-btn")]);
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#export-menu-btn").then(() => page.click("#ttl-btn"))]);
   const ttl = fs.readFileSync(await dl.path(), "utf8");
   check(/owl:TransitiveProperty/.test(ttl) && /owl:FunctionalProperty/.test(ttl) && /owl:maxQualifiedCardinality/.test(ttl) && /owl:onClass/.test(ttl), "exported TTL has characteristics & qualified restriction");
 
@@ -308,7 +309,7 @@ const check = (cond, msg) => { console.log(`${cond ? "PASS" : "FAIL"}  ${msg}`);
   await page.press('[data-f="rs-v-1"]', "Tab");
   const lint4 = await page.evaluate(() => window.__ontologyCanvas.lint());
   check(!lint4.some((x) => x.sev === "error"), `no lint errors after fix ${JSON.stringify(lint4)}`);
-  const [dl2] = await Promise.all([page.waitForEvent("download"), page.click("#ttl-btn")]);
+  const [dl2] = await Promise.all([page.waitForEvent("download"), page.click("#export-menu-btn").then(() => page.click("#ttl-btn"))]);
   check(/owl:unionOf/.test(fs.readFileSync(await dl2.path(), "utf8")), "exported TTL contains owl:unionOf");
 
   // ---- 16. Equivalence, legend filters, collapse, focus.
@@ -663,16 +664,17 @@ demo:Method a owl:Class .
   const firstId = await first.evaluate(() => window.__ontologyCanvas.pageId);
   const secondId = await second.evaluate(() => window.__ontologyCanvas.pageId);
   check(firstId !== secondId, "browser pages have separate draft owners");
-  first.once("dialog", (d) => d.accept());
-  second.once("dialog", (d) => d.accept());
+  // Everything is kept in the browser: reloading does not ask.
+  let reloadAsked = 0;
+  for (const tab of [first, second]) tab.on("dialog", (d) => { reloadAsked++; d.accept(); });
   await first.reload();
   await second.reload();
+  check(reloadAsked === 0, `reloading with unsaved changes does not ask (${reloadAsked} prompts)`);
   const draftsIn = (tab) => tab.evaluate(() => window.__ontologyCanvas.docs().map((d) => d.fileName));
   check(JSON.stringify(await draftsIn(first)) === '["first.json"]' && JSON.stringify(await draftsIn(second)) === '["second.json"]', "reload restores only each page's drafts");
   check((await first.evaluate(() => window.__ontologyCanvas.project)).classes[0].label_en === "First draft" &&
     (await second.evaluate(() => window.__ontologyCanvas.project)).classes[0].label_en === "Second draft", "separate draft contents survive reload");
   await second.close({ runBeforeUnload: false });
-  first.once("dialog", (d) => d.accept());
   await first.reload();
   await first.waitForFunction(() => window.__ontologyCanvas.docs().length === 2);
   check((await draftsIn(first)).includes("second.json"), "reloading live page claims closed page's orphan draft");
@@ -726,7 +728,7 @@ demo:Method a owl:Class .
   await tabs.keyboard.press("Alt+PageUp");
   check((await tabs.evaluate(() => window.__ontologyCanvas.docs())).findIndex((d) => d.active) === 0, "Alt+PageUp switches to core");
   await editLabel(tabs, "core:Space", "Unsaved space");
-  const [bundleDownload] = await Promise.all([tabs.waitForEvent("download"), tabs.click("#bundle-btn")]);
+  const [bundleDownload] = await Promise.all([tabs.waitForEvent("download"), tabs.click("#export-menu-btn").then(() => tabs.click("#bundle-btn"))]);
   check(bundleDownload.suggestedFilename() === "ontology-bundle.zip", "bundle exports as one ZIP");
   const bundleInfo = JSON.parse(execFileSync("python3", ["-c", [
     "import json,sys,zipfile",
@@ -763,7 +765,7 @@ demo:Method a owl:Class .
   const dialog = tabs.waitForEvent("dialog");
   const closeDirty = tabs.evaluate(() => window.__ontologyCanvas.close(0));
   const question = await dialog;
-  check(/discard its unsaved changes/.test(question.message()), "closing a changed tab asks to discard changes");
+  check(/discard its changes\? They are not exported to a file/.test(question.message()), "closing a tab not exported to a file asks to discard changes");
   await question.dismiss();
   await closeDirty;
   check((await tabs.evaluate(() => window.__ontologyCanvas.docs())).length === 3, "cancelled close keeps the changed tab");
@@ -793,10 +795,12 @@ demo:Method a owl:Class .
     window.showOpenFilePicker = async () => [handle];
   }, small("picked", "A"));
   const beforePick = (await tabs.evaluate(() => window.__ontologyCanvas.docs())).length;
+  await tabs.click("#open-menu-btn");
   await tabs.click("#open-btn");
   await tabs.waitForFunction((count) => window.__ontologyCanvas.docs().length === count + 1, beforePick);
   check((await tabs.evaluate(() => window.__ontologyCanvas.docs())).length === beforePick + 1, "Open creates a tab without a discard prompt");
   await tabs.evaluate(() => window.__ontologyCanvas.activate(0));
+  await tabs.click("#open-menu-btn");
   await tabs.click("#open-btn");
   await tabs.waitForFunction(() => window.__ontologyCanvas.docs().some((d) => d.fileName === "picked.json" && d.active));
   check((await tabs.evaluate(() => window.__ontologyCanvas.docs())).length === beforePick + 1, "opening the same file handle switches to its tab");
@@ -811,7 +815,8 @@ demo:Method a owl:Class .
       close: async () => {},
     }) });
   });
-  await tabs.click("#save-btn", { modifiers: ["Shift"] });
+  const exportProjectAs = async () => { await tabs.click("#export-menu-btn"); await tabs.click("#project-json-btn", { modifiers: ["Shift"] }); };
+  await exportProjectAs();
   await tabs.waitForFunction(() => window.__saveWriteStarted);
   await editLabel(tabs, "picked:A", "After save started");
   await tabs.evaluate(() => window.__releaseSaveWrite());
@@ -822,7 +827,66 @@ demo:Method a owl:Class .
   }, pickedId);
   check(await tabs.evaluate((id) => window.__ontologyCanvas.docs().find((d) => d.active).dirty &&
     !!localStorage.getItem(`ontology-canvas:draft:${id}`), pickedId), "edit during pending save remains unsaved with its draft");
+
+  // Cancelling the save picker changes nothing.
+  await tabs.evaluate(() => { window.showSaveFilePicker = async () => { throw new DOMException("cancelled", "AbortError"); }; });
+  await exportProjectAs();
+  await tabs.waitForTimeout(200);
+  check(await tabs.evaluate(() => window.__ontologyCanvas.docs().find((d) => d.active).dirty), "a cancelled save picker leaves the project unsaved");
+  // Save keeps the project in the browser and writes no file.
+  let saveDownloads = 0;
+  const countDownload = () => saveDownloads++;
+  tabs.on("download", countDownload);
+  await tabs.click("#save-btn");
+  await tabs.waitForFunction(() => document.querySelector("#save-status").textContent.startsWith("Saved in browser"));
+  await tabs.waitForTimeout(300);
+  tabs.off("download", countDownload);
+  const kept = await tabs.evaluate((id) => ({ doc: window.__ontologyCanvas.docs().find((d) => d.active),
+    draft: JSON.parse(localStorage.getItem(`ontology-canvas:draft:${id}`) || "null"), status: document.querySelector("#save-status").textContent }), pickedId);
+  check(saveDownloads === 0 && !kept.doc.unsaved && kept.doc.dirty && kept.draft && !kept.draft.unsaved &&
+    kept.draft.project.classes[0].label_en === "After save started", `Save keeps the project in the browser, no file: ${kept.status}`);
+  check(/changed since picked-save\.json/.test(kept.status), "the status tells saved in the browser from exported to a file");
+  check(await tabs.locator(".tab.active .tab-dirty.unexported").count() === 1, "the tab shows a hollow dot: saved, not exported");
+  await editLabel(tabs, "picked:A", "After Save");
+  check(await tabs.evaluate(() => window.__ontologyCanvas.docs().find((d) => d.active).unsaved) &&
+    await tabs.locator(".tab.active .tab-dirty:not(.unexported):not(.unconfirmed)").count() === 1, "a new change is unsaved again: filled dot");
+  await tabs.keyboard.press("Control+s");
+  await tabs.waitForFunction(() => !window.__ontologyCanvas.docs().find((d) => d.active).unsaved);
+  check(true, "Ctrl+S saves in the browser");
+  // Without a save picker the file is a download the browser may cancel:
+  // the draft stays and closing the tab still asks.
+  await tabs.evaluate(() => { delete window.showSaveFilePicker; });
+  const download = tabs.waitForEvent("download");
+  await tabs.click("#export-menu-btn");
+  await tabs.click("#project-json-btn");
+  await download;
+  await tabs.waitForFunction(() => document.querySelector("#save-status").textContent.includes("not confirmed"));
+  check(await tabs.evaluate((id) => !!localStorage.getItem(`ontology-canvas:draft:${id}`), pickedId), "an unconfirmed download keeps the browser draft");
+  check(await tabs.locator(".tab.active .tab-dirty.unconfirmed").count() === 1, "the tab shows the unconfirmed download");
+  let closeAsked = "";
+  tabs.once("dialog", (d) => { closeAsked = d.message(); d.dismiss(); });
+  await tabs.locator(".tab.active .tab-close").click();
+  await tabs.waitForTimeout(200);
+  check(/cannot confirm/.test(closeAsked) && await tabs.evaluate((id) => window.__ontologyCanvas.docs().some((d) => d.docId === id), pickedId),
+    `closing after an unconfirmed download asks first and can be cancelled: ${closeAsked}`);
   await tabsContext.close();
+
+  // When the browser refuses to store the project, the status says so and leaving asks again.
+  const failContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const fail = await failContext.newPage();
+  fail.on("pageerror", (e) => errors.push(e.message));
+  await fail.goto(BASE_URL);
+  await fail.evaluate((raw) => window.__ontologyCanvas.open(raw, "fail.json"), small("fail", "A"));
+  await fail.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError"); }; });
+  await editLabel(fail, "fail:A", "Not storable");
+  await fail.click("#save-btn");
+  await fail.waitForFunction(() => /^Not kept/.test(document.querySelector("#save-status").textContent));
+  check(await fail.evaluate(() => window.__ontologyCanvas.docs()[0].unsaved), "a failed Save leaves the project unsaved");
+  let leaveAsked = "";
+  fail.on("dialog", (d) => { leaveAsked = d.type(); d.accept(); });
+  await fail.reload();
+  check(leaveAsked === "beforeunload", `leaving after a failed browser write asks first (${leaveAsked || "no prompt"})`);
+  await failContext.close();
 
   check(errors.length === 0, `no page errors ${JSON.stringify(errors)}`);
   await browser.close();

@@ -15,7 +15,7 @@ structure for people who prefer spreadsheets.
 
 Simple Ontology Canvas is a visual editor for OWL ontologies. Draw classes and
 relationships, edit their axioms and annotations, and export standards-based
-Turtle. Projects are saved as JSON for later editing.
+Turtle. Projects are exported as JSON for later editing.
 
 ![The Canvas showing fictional demo classes, relationships, and the class inspector](docs/images/canvas-overview.png)
 
@@ -31,7 +31,7 @@ uv run python scripts/gui-server.py
 
 Open <http://127.0.0.1:8765> in a browser. The project requires Python 3.12;
 `uv` uses the version declared in `pyproject.toml` and installs the Python
-dependencies. **Open JSON** can load a JSON project or a supported RDF ontology.
+dependencies. **Open ▸ Open project…** can load a JSON project or a supported RDF ontology.
 
 ### Work visually
 
@@ -47,6 +47,10 @@ dependencies. **Open JSON** can load a JSON project or a supported RDF ontology.
   ontology IRI; add an explicit binding when the term namespace differs.
 - **Check as you work.** The status bar and Problems panel report invalid
   references and modeling issues before export.
+- **Browse and edit instance data.** The ABox view opens Turtle files of
+  individuals beside the ontology, draws each instance's neighbourhood, and
+  edits types, values and links as drafts that apply together. Undo covers the
+  project's last 20 steps, TBox and ABox alike.
 - **Check instance data with SHACL.** The Shapes view edits node shapes and
   their property constraints (counts, datatypes, classes, ranges, patterns,
   allowed values) and validates an instance data file against them, with a
@@ -69,9 +73,11 @@ validates an instance data file against them:
 
 ### Save and share
 
-**Save JSON** keeps the editable project, including canvas positions. **Export
-TTL** downloads the active ontology as Turtle. With several non-empty projects
-open, **Export bundle** downloads one ZIP with their Turtle files and a
+**Save** (Ctrl+S) keeps your changes in the browser, including canvas
+positions and instance data; nothing is lost on reload. Every file comes from
+**Export**: **Project · JSON** writes the editable project, **Ontology · TBox**
+downloads the active ontology as Turtle. With several non-empty projects
+open, **Export ▸ Bundle** downloads one ZIP with their Turtle files and a
 `catalog-v001.xml` that maps imports between those files to local relative
 paths. Extract the ZIP before opening a Turtle file in Protégé.
 

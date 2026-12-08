@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+<defs><clipPath id="kg-clip"><path d="M30 0H66C86 0 96 10 96 30V66C96 86 86 96 66 96H30C10 96 0 86 0 66V30C0 10 10 0 30 0Z"/></clipPath></defs>
+<path id="tile" d="M30 0H66C86 0 96 10 96 30V66C96 86 86 96 66 96H30C10 96 0 86 0 66V30C0 10 10 0 30 0Z" fill="#FFFFFF"/>
+<g id="graph" clip-path="url(#kg-clip)" stroke-linecap="round">
+<g id="halo-bands">
+<circle cx="48" cy="50" r="36" fill="#F3F6FE"/>
+<circle cx="48" cy="50" r="26" fill="#E8EEFD"/>
+<circle cx="48" cy="50" r="16" fill="#DAE4FB"/>
+</g><g id="edges-outward">
+<line x1="14" y1="24" x2="-4" y2="8" stroke="#B5C7F2" stroke-width="1.95"/>
+<line x1="84" y1="20" x2="104" y2="6" stroke="#B5C7F2" stroke-width="1.95"/>
+<line x1="80" y1="82" x2="96" y2="104" stroke="#B5C7F2" stroke-width="1.95"/>
+<line x1="22" y1="84" x2="8" y2="104" stroke="#B5C7F2" stroke-width="1.95"/>
+</g><g id="edges-outer">
+<line x1="30" y1="34" x2="14" y2="24" stroke="#7C9BEA" stroke-width="2.4"/>
+<line x1="66" y1="30" x2="84" y2="20" stroke="#7C9BEA" stroke-width="2.4"/>
+<line x1="70" y1="62" x2="80" y2="82" stroke="#7C9BEA" stroke-width="2.4"/>
+<line x1="38" y1="70" x2="22" y2="84" stroke="#7C9BEA" stroke-width="2.4"/>
+<line x1="66" y1="30" x2="70" y2="62" stroke="#7C9BEA" stroke-width="2.7"/>
+</g><g id="edges-hub">
+<line x1="48" y1="50" x2="30" y2="34" stroke="#2554C7" stroke-width="3.6"/>
+<line x1="48" y1="50" x2="66" y2="30" stroke="#2554C7" stroke-width="3.6"/>
+<line x1="48" y1="50" x2="70" y2="62" stroke="#2554C7" stroke-width="3.6"/>
+<line x1="48" y1="50" x2="38" y2="70" stroke="#2554C7" stroke-width="3.6"/>
+</g></g><g id="nodes-outer">
+<circle cx="14" cy="24" r="3.92" fill="#8FA9EE"/>
+<circle cx="84" cy="20" r="3.92" fill="#8FA9EE"/>
+<circle cx="80" cy="82" r="3.92" fill="#8FA9EE"/>
+<circle cx="22" cy="84" r="3.92" fill="#8FA9EE"/>
+</g><g id="nodes-ring">
+<circle cx="30" cy="34" r="8.7" fill="#19B3C4"/>
+<circle cx="66" cy="30" r="6.25" fill="#DAE4FB" stroke="#2554C7" stroke-width="2.8"/>
+<circle cx="70" cy="62" r="8.12" fill="#5E84E8"/>
+<circle cx="38" cy="70" r="5.09" fill="#DAE4FB" stroke="#2554C7" stroke-width="2.8"/>
+</g><circle id="node-hub" cx="48" cy="50" r="10.8" fill="#1A3E99"/>
+<path id="tile-border" d="M30 0H66C86 0 96 10 96 30V66C96 86 86 96 66 96H30C10 96 0 86 0 66V30C0 10 10 0 30 0Z" fill="none" stroke="#E1E5EC" stroke-width="1.5"/>
+</svg>

@@ -4,40 +4,71 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Simple Ontology Canvas</title>
+<link rel="icon" href="icon/favicon.ico" sizes="any">
+<link rel="icon" href="icon/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon/apple-touch-icon.png">
+<link rel="manifest" href="icon/site.webmanifest">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <div id="app">
   <header class="topbar">
     <div class="brand">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7.5 6h9M6.3 8.2l4.4 7.6M17.7 8.2l-4.4 7.6"/></svg>
-      <span>Simple Ontology Canvas</span>
+      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><defs><clipPath id="brand-glyph-clip"><rect width="24" height="24"/></clipPath></defs><g clip-path="url(#brand-glyph-clip)"><g fill="currentColor" stroke="none"><circle cx="12" cy="12.5" r="9" fill-opacity="0.07"/><circle cx="12" cy="12.5" r="6.5" fill-opacity="0.08"/><circle cx="12" cy="12.5" r="4" fill-opacity="0.1"/></g><g stroke-opacity="0.38" stroke-width="0.75"><line x1="3.50" y1="6.00" x2="-1.00" y2="3.00"/><line x1="1.93" y1="11.74" x2="-1.50" y2="12.50"/><line x1="13.76" y1="1.93" x2="13.00" y2="-1.50"/><line x1="21.00" y1="5.00" x2="26.00" y2="1.50"/><line x1="23.07" y1="14.26" x2="26.50" y2="13.50"/><line x1="20.00" y1="20.50" x2="24.00" y2="26.00"/><line x1="5.50" y1="21.00" x2="2.00" y2="26.00"/><line x1="12.89" y1="23.03" x2="14.00" y2="26.00"/><line x1="7.50" y1="8.50" x2="13.16" y2="3.71"/><line x1="21.65" y1="15.54" x2="20.00" y2="20.50"/></g><g stroke-opacity="0.7" stroke-width="0.9"><line x1="7.50" y1="8.50" x2="3.50" y2="6.00"/><line x1="7.50" y1="8.50" x2="3.92" y2="10.89"/><line x1="15.55" y1="5.80" x2="14.53" y2="3.96"/><line x1="18.20" y1="6.55" x2="21.00" y2="5.00"/><line x1="17.50" y1="15.50" x2="20.93" y2="14.74"/><line x1="17.50" y1="15.50" x2="20.00" y2="20.50"/><line x1="8.15" y1="18.69" x2="5.50" y2="21.00"/><line x1="10.50" y1="19.00" x2="11.89" y2="21.08"/><line x1="16.74" y1="9.43" x2="17.50" y2="15.50"/></g><g stroke-width="1.4"><line x1="12.00" y1="12.50" x2="7.50" y2="8.50"/><line x1="12.00" y1="12.50" x2="15.20" y2="8.95"/><line x1="12.00" y1="12.50" x2="17.50" y2="15.50"/><line x1="12.00" y1="12.50" x2="10.30" y2="15.89"/></g></g><g><circle cx="3.5" cy="6" r="0.95" fill="currentColor" stroke="none"/><circle cx="3" cy="11.5" r="0.75" stroke-width="0.7"/><circle cx="14" cy="3" r="0.75" stroke-width="0.7"/><circle cx="21" cy="5" r="0.95" fill="currentColor" stroke="none"/><circle cx="22" cy="14.5" r="0.75" stroke-width="0.7"/><circle cx="20" cy="20.5" r="0.95" fill="currentColor" stroke="none"/><circle cx="5.5" cy="21" r="0.95" fill="currentColor" stroke="none"/><circle cx="12.5" cy="22" r="0.75" stroke-width="0.7"/><circle cx="7.5" cy="8.5" r="1.55" fill="currentColor" stroke="none"/><circle cx="16.5" cy="7.5" r="1.00" stroke-width="1"/><circle cx="17.5" cy="15.5" r="1.5" fill="currentColor" stroke="none"/><circle cx="9.5" cy="17.5" r="0.85" stroke-width="1"/><circle cx="12" cy="12.5" r="2.6" fill="currentColor" stroke="none"/></g></svg>
+      <span>Canvas</span>
+    </div>
+    <div id="view-switch" class="view-switch" role="group" aria-label="View">
+      <button type="button" id="view-canvas" aria-pressed="true" title="TBox: classes and properties"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="8" height="6" rx="1.5"/><rect x="13" y="14" width="8" height="6" rx="1.5"/><path d="M7 10v4h6"/></svg>TBox</button>
+      <button type="button" id="view-instances" aria-pressed="false" title="ABox: instance data bound to this project"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="10" cy="18" r="2.5"/><path d="M8.3 6.6l7.4 1M7 8.3l2.2 7.4M16.4 10l-4.8 6.2"/></svg>ABox <span id="instances-count" class="view-count"></span></button>
+      <button type="button" id="view-shapes" aria-pressed="false" title="SHACL shapes that check instance data"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4v5c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V7z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Shapes <span id="shapes-count" class="view-count"></span></button>
+    </div>
+    <div id="history-buttons" class="group">
+      <button type="button" class="icon-btn" id="undo-btn" aria-label="Undo" title="Undo (Ctrl+Z)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
+      <button type="button" class="icon-btn" id="redo-btn" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
+      <button type="button" class="icon-btn" id="history-btn" aria-label="History" title="History: undo selected instance-data actions together"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 103-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></button>
     </div>
     <button type="button" id="ontology-btn" class="onto-btn" title="Ontology settings">
       <span id="onto-title">Untitled ontology</span>
       <span id="onto-sub" class="mono muted"></span>
     </button>
-    <div class="view-switch" role="group" aria-label="View">
-      <button type="button" id="view-canvas" aria-pressed="true" title="Classes and properties on the canvas"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="8" height="6" rx="1.5"/><rect x="13" y="14" width="8" height="6" rx="1.5"/><path d="M7 10v4h6"/></svg>Canvas</button>
-      <button type="button" id="view-shapes" aria-pressed="false" title="SHACL shapes that check instance data"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4v5c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V7z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Shapes <span id="shapes-count" class="view-count"></span></button>
-    </div>
-    <div class="group">
-      <button type="button" class="icon-btn" id="undo-btn" aria-label="Undo" title="Undo (Ctrl+Z)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
-      <button type="button" class="icon-btn" id="redo-btn" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
-    </div>
     <div class="spacer"></div>
     <span id="save-status" class="muted small"></span>
-    <button type="button" class="btn" id="new-btn">New</button>
-    <button type="button" class="btn" id="open-btn" title="Open JSON (Ctrl+O)">Open JSON</button>
-    <button type="button" class="btn" id="save-btn" title="Save JSON (Ctrl+S)">Save JSON</button>
-    <button type="button" class="btn primary" id="ttl-btn" title="Export Turtle via the local server">Export TTL</button>
-    <button type="button" class="btn" id="bundle-btn" title="Export all open ontologies with a local import catalog">Export bundle</button>
+    <div class="file-actions">
+      <div class="menu-wrap">
+        <button type="button" class="tool-btn" id="open-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="open-menu" aria-label="Open" title="Open (Ctrl+O)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div id="open-menu" class="menu" role="menu" aria-label="Open" hidden>
+          <button type="button" role="menuitem" id="open-btn"><span class="mi-main"><span class="mi-label">Open project…</span><span class="mi-sub">JSON, or import TTL / OWL / RDF as a new tab</span></span><kbd>Ctrl+O</kbd></button>
+          <button type="button" role="menuitem" id="open-instance-btn"><span class="mi-main"><span class="mi-label">Open instance data…</span><span class="mi-sub" id="open-instance-sub">Turtle bound to this project, shown in ABox</span></span></button>
+          <button type="button" role="menuitem" id="open-rules-btn"><span class="mi-main"><span class="mi-label">Bind SHACL rules…</span><span class="mi-sub">A rule file maintained elsewhere, run as written</span></span></button>
+        </div>
+      </div>
+      <button type="button" class="tool-btn" id="save-btn" aria-label="Save" title="Save: keep the changes in this browser (Ctrl+S). Files come from Export."><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l4 4v12a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 011-2z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/></svg></button>
+      <div class="menu-wrap">
+        <button type="button" class="btn primary export-btn" id="export-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu" title="Export to a file: project JSON, Turtle, provenance"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 15v4a2 2 0 002 2h10a2 2 0 002-2v-4"/></svg>Export<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div id="export-menu" class="menu" role="menu" aria-label="Export" hidden>
+          <div class="menu-head">Export to a file</div>
+          <button type="button" role="menuitem" id="project-json-btn" title="Write the project file (Shift-click or Ctrl+Shift+S: choose a new file)"><span class="mi-label">Project · JSON</span><span class="mi-file" id="project-json-file"></span></button>
+          <button type="button" role="menuitem" id="ttl-btn" title="Export Turtle via the local server"><span class="mi-label" id="ttl-label">Ontology · TBox</span><span class="mi-file" id="ttl-file"></span></button>
+          <button type="button" role="menuitem" id="shapes-ttl-btn" title="Export the project's SHACL shapes to a file of their own"><span class="mi-label">Shapes · SHACL</span><span class="mi-file" id="shapes-ttl-file"></span></button>
+          <button type="button" role="menuitem" id="export-instance-btn" title="Download the active dataset's file"><span class="mi-label">Instance data · ABox</span><span class="mi-file" id="export-instance-file"></span></button>
+          <button type="button" role="menuitem" id="combined-ttl-btn" title="Write the ontology, its shapes and the active dataset to one Turtle file"><span class="mi-main"><span class="mi-label">Combined · one file</span><span class="mi-sub" id="combined-ttl-sub"></span></span><span class="mi-file" id="combined-ttl-file"></span></button>
+          <button type="button" role="menuitem" id="export-prov-btn" title="Download the active dataset's exported versions and their edits as PROV-O"><span class="mi-label">Provenance · PROV-O</span><span class="mi-file" id="export-prov-file"></span></button>
+          <button type="button" role="menuitem" id="bundle-btn" title="Export all open ontologies with a local import catalog"><span class="mi-label">Bundle · all projects</span><span class="mi-file">ZIP + import catalog</span></button>
+          <div class="menu-sep" role="separator"></div>
+          <button type="button" role="menuitemcheckbox" id="shapes-export-toggle" aria-checked="true" title="Off: the Ontology file also holds the shapes, as in projects made before separate exports"><span class="mi-label">Shapes in a file of their own</span></button>
+        </div>
+      </div>
+    </div>
+    <input type="file" id="instance-file-input" accept=".ttl,text/turtle" hidden>
+    <input type="file" id="rules-file-input" accept=".ttl,.nt,.n3,.jsonld,.rdf,.owl,.xml" hidden>
     <input type="file" id="file-input" accept=".json,.ttl,.owl,.rdf,.xml,.nt,.n3,.jsonld,application/json,text/turtle" hidden>
   </header>
-  <nav id="tabs" class="tabs" role="tablist" aria-label="Open ontologies"></nav>
+  <div class="workspace-bar">
+    <nav id="tabs" class="tabs" role="tablist" aria-label="Open resources"></nav>
+  </div>
 
   <div class="body">
-    <aside class="sidebar" aria-label="Terms">
+    <aside id="ontology-terms" class="sidebar" aria-label="Terms">
       <div class="sidebar-search">
         <label for="search" class="sr-only">Search terms</label>
         <input id="search" type="search" placeholder="Search terms" autocomplete="off">
@@ -87,22 +118,100 @@
     <section id="shapes-view" class="shapes-view" aria-label="SHACL shapes" hidden></section>
 
     <aside id="inspector" class="inspector" aria-label="Inspector"></aside>
+    <section id="instance-view" class="instance-view" aria-label="ABox" hidden>
+      <aside class="instance-side" aria-label="Datasets and instances">
+        <div class="list-head"><span class="section-title">Datasets</span>
+          <button type="button" class="add-btn" id="add-dataset-btn" aria-label="New dataset" title="New empty dataset for this project's classes (open a file with Open ▸ Open instance data)">+</button></div>
+        <div id="dataset-list" class="dataset-list"></div>
+        <button type="button" class="btn small" id="run-reasoning" disabled
+          title="Infer types from the active ontology and dataset with OWL 2 RL">Run reasoning</button>
+        <div id="reasoning-status" class="muted small" role="status"></div>
+        <label for="instance-search" class="sr-only">Search instances</label>
+        <input id="instance-search" type="search" placeholder="Search instances or IRIs" autocomplete="off">
+        <div class="list-head"><span class="section-title">Instances</span><span id="instance-count" class="muted small"></span>
+          <button type="button" class="problems-toggle" id="instance-problems" aria-pressed="false" title="List only the instances with validation results" hidden></button>
+          <button type="button" class="add-btn" id="new-instance-btn" aria-label="New instance" title="Create an instance in the active dataset">+</button></div>
+        <div id="instance-subject-list" class="instance-list"></div>
+        <div id="instance-pages" class="instance-pages" hidden>
+          <button type="button" class="btn small" id="instance-prev" aria-label="Previous instances">‹</button>
+          <span id="instance-page" class="muted small"></span>
+          <button type="button" class="btn small" id="instance-next" aria-label="Next instances">›</button>
+        </div>
+      </aside>
+      <section id="instance-canvas" class="canvas instance-canvas" aria-label="Instance graph">
+        <div id="instance-world" class="world">
+          <svg id="instance-edges" class="edges" width="1" height="1">
+            <defs>
+              <marker id="imk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mk-op"/></marker>
+              <marker id="imk-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mk-op-sel"/></marker>
+              <marker id="imk-inferred" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" class="mk-inferred"/></marker>
+            </defs>
+            <g id="instance-edge-lines"></g>
+          </svg>
+        </div>
+        <div id="instance-empty" class="shapes-empty instance-empty">
+          <h2>No instances to show</h2>
+          <p id="instance-empty-text"></p>
+          <div class="empty-actions">
+            <button type="button" class="btn primary" id="instance-empty-btn">Open instance data…</button>
+            <button type="button" class="btn" id="instance-empty-new">New instance data</button>
+          </div>
+        </div>
+        <div class="legend instance-legend" role="group" aria-label="Legend">
+          <span class="legend-item"><span class="kind-mark individual" aria-hidden="true">I</span>instance</span>
+          <span class="legend-item"><span class="kind-mark class" aria-hidden="true">C</span>class</span>
+          <span class="legend-item"><svg width="22" height="8" aria-hidden="true"><path d="M0 4h15" class="lg-op"/><path d="M14 0l7 4-7 4z" class="mk-op"/></svg>object link</span>
+          <span id="instance-inference-key" class="legend-item" hidden><svg width="22" height="8" aria-hidden="true"><path d="M0 4h15" class="iedge inferred"/><path d="M14 0l7 4-7 4z" class="mk-inferred"/></svg>inferred</span>
+          <span class="legend-item"><svg width="22" height="8" aria-hidden="true"><rect x="1" y="0.5" width="20" height="7" rx="2" class="lg-ext"/></svg>external</span>
+        </div>
+        <div class="toolbar instance-toolbar" role="toolbar" aria-label="Graph tools">
+          <span class="target-chip" title="The dataset shown and searched">Dataset · <b id="instance-target" class="mono"></b></span>
+          <label class="hops"><span class="sr-only">Neighbourhood depth</span>
+            <select id="instance-hops"><option value="1">1 hop</option><option value="2">2 hops</option><option value="all">All</option></select></label>
+          <button type="button" class="btn small" id="instance-relayout" title="Put the cards you moved back in the automatic layout" hidden>Re-layout</button>
+          <button type="button" class="btn small" id="instance-validate" title="Check this dataset against the project's shapes and bound rule files">Validate</button>
+          <span id="instance-validating" class="validating" role="status" hidden><span class="spinner" aria-hidden="true"></span><span class="validating-text"></span></span>
+          <button type="button" class="btn small" id="instance-report-btn" title="Show the last validation report of this dataset" hidden>Report</button>
+          <span id="instance-drafts" class="draft-chip" role="status" hidden></span>
+          <button type="button" id="instance-align" class="draft-chip align-chip" title="Classes and predicates of this dataset that the TBox does not define" hidden></button>
+        </div>
+        <div id="instance-report" class="instance-report"></div>
+        <div class="zoombar">
+          <button type="button" class="tool small" id="instance-zoom-out" aria-label="Zoom out">−</button>
+          <span id="instance-zoom" class="zoom-label">100%</span>
+          <button type="button" class="tool small" id="instance-zoom-in" aria-label="Zoom in">+</button>
+          <button type="button" class="tool small" id="instance-center" aria-label="Fit to screen" title="Fit the neighbourhood into view"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        </div>
+      </section>
+      <aside id="instance-inspector" class="inspector" aria-label="Instance inspector"></aside>
+    </section>
   </div>
 
   <footer class="statusbar">
     <button type="button" id="problems-btn" class="problems-btn"><span id="problems-dot" class="dot"></span><span id="problems-text"></span></button>
     <span id="counts" class="muted"></span>
     <span class="spacer"></span>
-    <span class="muted">Ctrl+Z undo · Del delete · Esc deselect</span>
+    <span id="ontology-shortcuts" class="muted">Ctrl+Z undo · Del delete · Esc deselect</span>
   </footer>
   <div id="problems-panel" class="problems-panel" hidden></div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <dialog id="instance-error" class="property-dialog" aria-labelledby="instance-error-title" aria-describedby="instance-error-detail">
+    <form method="dialog">
+      <h2 id="instance-error-title">Could not open instance data</h2>
+      <pre id="instance-error-detail"></pre>
+      <div class="property-dialog-actions"><button type="submit" class="btn primary" autofocus>Close</button></div>
+    </form>
+  </dialog>
 </div>
 <datalist id="dl-classes"></datalist>
 <datalist id="dl-props"></datalist>
 <datalist id="dl-ops"></datalist>
 <datalist id="dl-dps"></datalist>
 <datalist id="dl-annprops"></datalist>
+<datalist id="dl-abox-preds"></datalist>
+<datalist id="dl-abox-values"></datalist>
+<datalist id="dl-abox-classes"></datalist>
+<datalist id="dl-abox-nodes"></datalist>
 <datalist id="dl-datatypes"></datalist>
 <datalist id="dl-preds"></datalist>
 <datalist id="dl-nodeshapes"></datalist>

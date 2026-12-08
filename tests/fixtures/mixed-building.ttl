@@ -1,0 +1,36 @@
+# Ontology, SHACL shapes and instance data in one Turtle file (issue #24).
+@prefix ex:   <https://example.org/building#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+<https://example.org/building> a owl:Ontology ;
+    rdfs:label "Building"@en .
+
+ex:Room a owl:Class ; rdfs:label "Room"@en .
+ex:Sensor a owl:Class ; rdfs:label "Sensor"@en .
+ex:area a owl:DatatypeProperty ; rdfs:domain ex:Room ; rdfs:range xsd:decimal .
+ex:sensor a owl:ObjectProperty ; rdfs:domain ex:Room ; rdfs:range ex:Sensor .
+ex:hosts a owl:ObjectProperty .
+
+# Not representable in the project: a key.
+ex:Room owl:hasKey ( ex:area ) .
+
+ex:RoomShape a sh:NodeShape ;
+    sh:targetClass ex:Room ;
+    sh:property [ sh:path ex:area ; sh:datatype xsd:decimal ; sh:maxCount 1 ] .
+
+ex:room-101 a owl:NamedIndividual , ex:Room ;
+    rdfs:label "Conference room"@en , "会议室"@zh ;
+    ex:capacity "007"^^xsd:integer ;
+    ex:inUse "1"^^xsd:boolean ;
+    ex:area 20.00 ;
+    ex:sensor [ a ex:Sensor ; ex:reading "21.50"^^xsd:decimal ; ex:mountedOn [ ex:note "wall"@en ] ] .
+
+ex:room-102 a ex:Room ;
+    ex:sensor [ a ex:Sensor ; ex:reading "19.0"^^xsd:decimal ] .
+
+# Not instance data about an individual: an axiom over individuals.
+[] a owl:AllDifferent ; owl:distinctMembers ( ex:room-101 ex:room-102 ) .

@@ -136,9 +136,67 @@ texts. For other quoted literal annotations, its language input edits the
 Optional multi-valued column on `classes`: classes equivalent to this one,
 written as `owl:equivalentClass`. Checked like `disjointWith` (must be a class:
 not a local property, not a datatype). A class listed as equivalent to itself is
-an error, as is a class listed as disjoint with itself. Class expressions
-(intersection, union, …) are not supported in these columns. Use the
-`restrictions` sheet for supported class restrictions.
+an error, as is a class listed as disjoint with itself.
+
+## `equivalentClassExpression` (classes)
+
+Enter a Manchester class expression in the Canvas class inspector under
+**Equivalent class definition**, in the `equivalentClassExpression` column of the
+Excel `classes` sheet, or in the matching JSON field.
+
+```json
+{
+  "id": "ex:Parent",
+  "equivalentClassExpression": "ex:Person and (ex:hasChild some ex:Person)"
+}
+```
+
+Declare `ex:Person` in `classes`, `ex:hasChild` in `object_properties`, and bind
+`ex` in the project metadata. With this definition, an individual is a Parent
+if and only if it is a Person with at least one child who is also a Person.
+Existing `equivalentTo` values still create separate equivalence axioms.
+Rows in `restrictions` still create subclass axioms, which express necessary
+conditions for class membership.
+
+- Use prefixed names or full IRIs in angle brackets. The project must declare
+  the referenced classes and object properties. The standard OWL top and
+  bottom classes and object properties can also be used.
+- Use `and` for conjunction and `some` for the existence of at least one value
+  of an object property in a class expression. The keywords are lowercase.
+  `ex:Person and ex:hasChild some ex:Person` has the same meaning as the example
+  above because `some` binds more tightly than `and`.
+- Use parentheses for nested expressions. For instance,
+  `ex:hasChild some (ex:Person and ex:Student)` requires at least one child who
+  meets both conditions. You can nest restrictions, as in
+  `ex:hasChild some (ex:hasChild some ex:Person)`.
+- Combine alternatives with `or` and negate an expression with `not`.
+  `and` binds more tightly than `or`. Use parentheses to group alternatives.
+- `ex:hasChild only ex:Person` constrains every child to be a Person.
+  `ex:hasChild value ex:Alice` requires a link to that particular individual.
+  Enumerate individuals with braces, as in `{ex:Alice, ex:Bob}`.
+- Use `min`, `max`, or `exactly` with a nonnegative integer. For example,
+  `ex:hasChild min 2` counts all children and `ex:hasChild exactly 2 ex:Person`
+  counts children who are Persons. See the [Protégé class expression syntax reference](https://protegeproject.github.io/protege/class-expression-syntax/).
+
+For multiple definitions, separate the expressions with a semicolon (`;`) in
+the Canvas or Excel. A semicolon within an angle-bracketed IRI stays part of
+that IRI. Use an array of strings for multiple definitions in JSON.
+
+```json
+{
+  "id": "ex:Parent",
+  "equivalentClassExpression": [
+    "ex:Person and (ex:hasChild some ex:Person)",
+    "ex:Person and (ex:isGuardianOf some ex:Person)"
+  ]
+}
+```
+
+In this example, either expression is sufficient for Parent membership, and
+Parent membership implies both expressions. Turtle represents each definition
+as its own `owl:equivalentClass` axiom, with `owl:intersectionOf` and
+`owl:Restriction` where applicable. Import restores every supported anonymous
+definition as editable text. Equivalences to named classes open in `equivalentTo`.
 
 ## Property axioms
 
@@ -264,7 +322,8 @@ the inverse of the builder for the subset it supports:
   `owl:imports` becomes bare ontology IRIs in `importsOnto`;
 - `owl:Class`, `owl:ObjectProperty`, `owl:DatatypeProperty`,
   `owl:AnnotationProperty`, `rdfs:Datatype` with all annotations of the "Annotations" section,
-  parents, `owl:disjointWith`, `owl:equivalentClass` (named classes),
+  parents, `owl:disjointWith`, `owl:equivalentClass` (named classes and the
+  Manchester subset above),
   domain/range (including a single `owl:unionOf` → mode `union`, for a data
   property range an `rdfs:Datatype` union),
   `owl:inverseOf`, characteristics, and the "Property axioms" section for applicable term kinds;
@@ -384,6 +443,28 @@ alternative paths), nested shapes (`sh:node`, `sh:and`, `sh:or`, `sh:not`,
 all, so its constraints are reported rather than attached to the wrong
 property. Imported blank-node property shapes without `a sh:PropertyShape`
 gain that type when the project is built again; nothing else is added.
+
+### `bound_rules` (rule files maintained elsewhere)
+
+```json
+"bound_rules": [
+  { "id": "m3k2x9", "name": "room-rules.ttl", "format": "ttl",
+    "sha256": "5f1c…" }
+]
+```
+
+A bound rule file is referenced, never embedded: its text stays in the browser
+that bound it (see [Help](help.md#rule-files-maintained-elsewhere)). The generator
+ignores `bound_rules`; the shapes it exports come from the two shape sheets only.
+
+### `shapes_export` (where shapes are exported)
+
+`"shapes_export": "separate"` makes the Canvas export the shapes to a file of
+their own, beside the ontology file. A project without it, or with
+`"ontology"`, exports them in the ontology file, as projects did before. New and
+imported projects get `"separate"` (see
+[Help](help.md#separate-and-combined-exports)). The generator ignores the key:
+its output always holds the ontology and its shapes.
 
 ## Domain / range mode
 

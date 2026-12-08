@@ -1,6 +1,6 @@
 [project]
 name = "simple-ontology-generator"
-version = "0.2.0"
+version = "0.3.0"
 description = "A visual editor (Simple Ontology Canvas) and an agent skill for building OWL ontologies"
 authors = [
     {name = "Minsheng Xu", email = "xu@e3d.rwth-aachen.de"}
@@ -10,6 +10,7 @@ license = "MIT"
 requires-python = "==3.12.*"
 dependencies = [
     "openpyxl>=3.1.5",
+    "owlrl>=7.6.2",
     "pandas>=3.0.0",
     "pyshacl>=0.40.1,<0.41",
     "rdflib>=7.5.0",

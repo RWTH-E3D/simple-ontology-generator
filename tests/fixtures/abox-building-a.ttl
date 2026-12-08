@@ -1,0 +1,28 @@
+# Standalone instance data for the Instances view (issue #21): no owl:Ontology, no TBox, no SHACL.
+# Storey1 has more neighbours than the graph shows at once, so it folds them into "+N more".
+@prefix ex:   <https://example.org/building#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sosa: <http://www.w3.org/ns/sosa/> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+ex:BuildingA a ex:Building ; rdfs:label "Building A"@en .
+ex:Storey1 a ex:Storey ; ex:partOf ex:BuildingA ; rdfs:label "Ground floor"@en .
+ex:Room101 a ex:Room ;
+    rdfs:label "Seminar"@en ;
+    ex:area "20.0"^^xsd:decimal ;
+    ex:locatedIn ex:Storey1 ;
+    ex:adjacentTo ex:Room102 ;
+    ex:managedBy ex:FacilityTeam .
+ex:Sensor-T1 a sosa:Sensor ; sosa:isHostedBy ex:Room101 ; ex:reading "21.50"^^xsd:decimal .
+ex:Room102 a ex:Room ; ex:locatedIn ex:Storey1 ; ex:area 16.5 .
+ex:Room103 a ex:Room ; ex:locatedIn ex:Storey1 ; ex:area 18.0 .
+ex:Room104 a ex:Room ; ex:locatedIn ex:Storey1 ; ex:area 22.0 .
+ex:Room105 a ex:Room ; ex:locatedIn ex:Storey1 ; ex:area 12.5 .
+ex:Room106 a ex:Room ; ex:locatedIn ex:Storey1 ; ex:area 30.0 .
+ex:Room107 a ex:Room ; ex:locatedIn ex:Storey1 ; ex:area 14.0 .
+ex:Room108 a ex:Room ; ex:locatedIn ex:Storey1 ; ex:area 19.5 .
+ex:Room109 a ex:Room ; ex:locatedIn ex:Storey1 ; ex:area 25.0 .
+ex:Room110 a ex:Room ; ex:locatedIn ex:Storey1 ; ex:area 11.0 .
+ex:Room111 a ex:Room ; ex:locatedIn ex:Storey1 ; ex:area 17.0 .
+ex:Room112 a ex:Room ; ex:locatedIn ex:Storey1 ; ex:area 21.5 .
+ex:Room113 a ex:Room ; ex:locatedIn ex:Storey1 ; ex:area 9.5 .

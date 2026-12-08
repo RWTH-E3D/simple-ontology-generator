@@ -1,0 +1,62 @@
+{
+  "format": "simple-ontology/1",
+  "metadata": {
+    "title": "Building",
+    "defaultPrefix": "ex",
+    "ontoIRI": "https://example.org/building",
+    "versionInfo": "0.1",
+    "prefixes": [
+      "ex=https://example.org/building#"
+    ]
+  },
+  "classes": [
+    {
+      "id": "ex:Building",
+      "label_en": "Building"
+    },
+    {
+      "id": "ex:Storey",
+      "label_en": "Storey"
+    },
+    {
+      "id": "ex:Room",
+      "label_en": "Room",
+      "parent": [
+        "ex:Space"
+      ]
+    },
+    {
+      "id": "ex:Space",
+      "label_en": "Space"
+    }
+  ],
+  "object_properties": [
+    {
+      "id": "ex:locatedIn",
+      "domain": [
+        "ex:Room"
+      ],
+      "range": [
+        "ex:Storey"
+      ]
+    },
+    {
+      "id": "ex:partOf",
+      "domain": [
+        "ex:Storey"
+      ],
+      "range": [
+        "ex:Building"
+      ]
+    }
+  ],
+  "data_properties": [
+    {
+      "id": "ex:area",
+      "domain": [
+        "ex:Room"
+      ],
+      "range_datatype": "xsd:decimal"
+    }
+  ]
+}

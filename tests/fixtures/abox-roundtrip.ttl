@@ -1,0 +1,18 @@
+# Standalone instance data: no owl:Ontology header, no TBox, no SHACL (issue #20).
+@prefix ex:  <https://example.org/building#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ex:room-101 a ex:Room ;
+    ex:label "Conference room"@en , "会议室"@zh , "Konferenzraum"@de-CH ;
+    ex:floor 7 ;
+    ex:occupied 1 ;
+    ex:area 20.00 ;
+    ex:capacity "007"^^xsd:integer ;
+    ex:inUse "1"^^xsd:boolean ;
+    ex:areaText "20.00"^^xsd:decimal ;
+    ex:measured "2026-01-05"^^xsd:date ;
+    ex:sensor [ a ex:Sensor ; ex:reading "21.50"^^xsd:decimal ; ex:mountedOn [ ex:note "wall"@en ] ] ;
+    ex:unresolved ex:Elsewhere .
+
+ex:room-102 a ex:Room ;
+    ex:sensor [ a ex:Sensor ; ex:reading "19.0"^^xsd:decimal ] .

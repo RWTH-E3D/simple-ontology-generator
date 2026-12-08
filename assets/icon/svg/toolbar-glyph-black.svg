@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#17202B" stroke-linecap="round">
+<defs><clipPath id="glyph-clip"><rect width="24" height="24"/></clipPath></defs>
+<g clip-path="url(#glyph-clip)">
+<g id="halo" fill="#17202B" stroke="none"><circle cx="12" cy="12.5" r="9" fill-opacity="0.07"/><circle cx="12" cy="12.5" r="6.5" fill-opacity="0.08"/><circle cx="12" cy="12.5" r="4" fill-opacity="0.1"/></g>
+<g id="edges-outward" stroke-opacity="0.38" stroke-width="0.75">
+<line x1="3.50" y1="6.00" x2="-1.00" y2="3.00"/>
+<line x1="1.93" y1="11.74" x2="-1.50" y2="12.50"/>
+<line x1="13.76" y1="1.93" x2="13.00" y2="-1.50"/>
+<line x1="21.00" y1="5.00" x2="26.00" y2="1.50"/>
+<line x1="23.07" y1="14.26" x2="26.50" y2="13.50"/>
+<line x1="20.00" y1="20.50" x2="24.00" y2="26.00"/>
+<line x1="5.50" y1="21.00" x2="2.00" y2="26.00"/>
+<line x1="12.89" y1="23.03" x2="14.00" y2="26.00"/>
+<line x1="7.50" y1="8.50" x2="13.16" y2="3.71"/>
+<line x1="21.65" y1="15.54" x2="20.00" y2="20.50"/>
+</g><g id="edges-outer" stroke-opacity="0.7" stroke-width="0.9">
+<line x1="7.50" y1="8.50" x2="3.50" y2="6.00"/>
+<line x1="7.50" y1="8.50" x2="3.92" y2="10.89"/>
+<line x1="15.55" y1="5.80" x2="14.53" y2="3.96"/>
+<line x1="18.20" y1="6.55" x2="21.00" y2="5.00"/>
+<line x1="17.50" y1="15.50" x2="20.93" y2="14.74"/>
+<line x1="17.50" y1="15.50" x2="20.00" y2="20.50"/>
+<line x1="8.15" y1="18.69" x2="5.50" y2="21.00"/>
+<line x1="10.50" y1="19.00" x2="11.89" y2="21.08"/>
+<line x1="16.74" y1="9.43" x2="17.50" y2="15.50"/>
+</g><g id="edges-hub" stroke-width="1.4">
+<line x1="12.00" y1="12.50" x2="7.50" y2="8.50"/>
+<line x1="12.00" y1="12.50" x2="15.20" y2="8.95"/>
+<line x1="12.00" y1="12.50" x2="17.50" y2="15.50"/>
+<line x1="12.00" y1="12.50" x2="10.30" y2="15.89"/>
+</g></g><g id="nodes">
+<circle cx="3.5" cy="6" r="0.95" fill="#17202B" stroke="none"/>
+<circle cx="3" cy="11.5" r="0.75" stroke-width="0.7"/>
+<circle cx="14" cy="3" r="0.75" stroke-width="0.7"/>
+<circle cx="21" cy="5" r="0.95" fill="#17202B" stroke="none"/>
+<circle cx="22" cy="14.5" r="0.75" stroke-width="0.7"/>
+<circle cx="20" cy="20.5" r="0.95" fill="#17202B" stroke="none"/>
+<circle cx="5.5" cy="21" r="0.95" fill="#17202B" stroke="none"/>
+<circle cx="12.5" cy="22" r="0.75" stroke-width="0.7"/>
+<circle cx="7.5" cy="8.5" r="1.55" fill="#17202B" stroke="none"/>
+<circle cx="16.5" cy="7.5" r="1.00" stroke-width="1"/>
+<circle cx="17.5" cy="15.5" r="1.5" fill="#17202B" stroke="none"/>
+<circle cx="9.5" cy="17.5" r="0.85" stroke-width="1"/>
+<circle cx="12" cy="12.5" r="2.6" fill="#17202B" stroke="none"/></g></svg>

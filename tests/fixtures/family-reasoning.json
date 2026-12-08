@@ -1,0 +1,19 @@
+{
+  "format": "simple-ontology/1",
+  "metadata": {
+    "title": "Family",
+    "ontoIRI": "https://example.org/family",
+    "defaultPrefix": "ex",
+    "prefixes": ["ex=https://example.org/family#"]
+  },
+  "classes": [
+    {"id": "ex:Guardian"},
+    {"id": "ex:Parent", "equivalentTo": ["ex:Guardian"]},
+    {"id": "ex:Person"}
+  ],
+  "object_properties": [
+    {"id": "ex:hasChild"},
+    {"id": "ex:hasGrandchild", "chains": ["ex:hasChild o ex:hasChild"], "inverseOf": ["ex:hasGrandparent"]},
+    {"id": "ex:hasGrandparent"}
+  ]
+}

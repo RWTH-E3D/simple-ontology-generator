@@ -15,11 +15,17 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
-from rdflib import Graph, URIRef
-from rdflib.namespace import OWL, RDF
+from owlrl import DeductiveClosure, OWLRL_Semantics
+from owlrl.Namespaces import ERRNS
+from rdflib import BNode, Graph, Literal, URIRef
+from rdflib.namespace import OWL, RDF, RDFS, XSD
+from rdflib.plugins.parsers.notation3 import (
+    BadSyntax, RDFSink, SinkParser, decimal_syntax, exponent_syntax, integer_syntax,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 MAX_BODY = 10 * 1024 * 1024
+MAX_REASONING_TURTLE = 20 * 1024 * 1024
 MAX_BUNDLE_PROJECTS = 50
 MAX_BUNDLE_TURTLE = 50 * 1024 * 1024
 CATALOG_NAME = "catalog-v001.xml"
@@ -32,6 +38,188 @@ _spec.loader.exec_module(generator)
 
 class BundleTooLarge(ValueError):
     """The bundle's Turtle files together exceed MAX_BUNDLE_TURTLE."""
+
+
+class InstanceSink(RDFSink):
+    def __init__(self, graph):
+        super().__init__(graph)
+        self.prefixes = {}  # as declared in the file, in order; a later declaration wins
+        self.blank_ids: dict[BNode, str] = {}
+
+    def bind(self, pfx, uri):
+        self.prefixes[pfx] = uri.decode() if isinstance(uri, bytes) else str(uri)
+
+    def setDefaultNamespace(self, uri):
+        self.bind("", uri)
+
+    def newLiteral(self, s, dt, lang):
+        return Literal(s, datatype=dt, lang=lang, normalize=False)
+
+    def newSymbol(self, iri):
+        if re.search(r'[\x00-\x20<>"{}|^\x60\\]', iri):
+            raise ValueError(f"Invalid IRI {iri!r}")
+        return super().newSymbol(iri)
+
+    def makeStatement(self, quadruple, why=None):
+        _, predicate, subject, obj = quadruple
+        # RDFLib's N3 parser also permits generalized RDF in Turtle mode.
+        if not isinstance(subject, (URIRef, BNode)):
+            raise ValueError("A Turtle subject must be an IRI or a blank node")
+        if not isinstance(predicate, (URIRef, tuple)):  # RDFLib represents Turtle's 'a' as a tuple.
+            raise ValueError("A Turtle predicate must be an IRI")
+        super().makeStatement(quadruple, why)
+        # Assign display IDs in statement order so reparsing the original
+        # bytes reproduces them, including for anonymous nodes and lists.
+        for term in (subject, obj):
+            if isinstance(term, BNode):
+                self.blank_ids.setdefault(term, f"_:b{len(self.blank_ids) + 1}")
+
+
+class InstanceTurtleParser(SinkParser):
+    def nodeOrLiteral(self, argstr, i, res):
+        # RDFLib normally converts bare numbers to Python values before creating
+        # RDF literals, which loses signs, zero padding and exponent spelling.
+        i = self.skipSpace(argstr, i)
+        if i < 0:
+            return -1
+        if argstr[i] in "+-.0123456789":
+            for syntax, datatype in ((exponent_syntax, XSD.double), (decimal_syntax, XSD.decimal),
+                                     (integer_syntax, XSD.integer)):
+                match = syntax.match(argstr, i)
+                if match:
+                    res.append(Literal(match[0], datatype=datatype, normalize=False))
+                    return match.end()
+        return super().nodeOrLiteral(argstr, i, res)
+
+
+def parse_instance_turtle(data: bytes, *, source_ids: bool = False) -> tuple[Graph, dict[str, str], dict[BNode, str]]:
+    """Parse Turtle with the blank node IDs for source bytes or an editor snapshot."""
+    graph = Graph()
+    # Browser uploads don't expose the original file path. Use a stable base
+    # for relative IRIs unless the document specifies its own.
+    sink = InstanceSink(graph)
+    parser = InstanceTurtleParser(sink, baseURI="https://example.invalid/", turtle=True)
+    try:
+        parser.loadBuf(data.decode("utf-8-sig"))
+    except BadSyntax as exc:
+        raise ValueError(f"Could not parse Turtle: {exc}") from exc
+    except IndexError as exc:
+        raise ValueError(f"Could not parse Turtle: at line {parser.lines + 1}, incomplete statement") from exc
+    except Exception as exc:
+        raise ValueError(f"Could not parse Turtle: at line {parser.lines + 1}, {exc}") from exc
+    blank_ids = sink.blank_ids if source_ids else {node: f"_:{label}" for label, node in parser._anonymousNodes.items()}
+    return graph, sink.prefixes, blank_ids
+
+
+def inspect_instance_turtle(data: bytes) -> dict:
+    """Validate standalone Turtle and index its outgoing statements for display."""
+    graph, prefixes, blank_ids = parse_instance_turtle(data, source_ids=True)
+
+    def display(term):
+        if isinstance(term, BNode):
+            return blank_ids[term]
+        return term.n3() if isinstance(term, Literal) else str(term)
+
+    subjects = {}
+    for subject, predicate, obj in graph:
+        subjects.setdefault(display(subject), []).append([str(predicate), display(obj)])
+    ordered_subjects = sorted(subjects, key=lambda subject: (subject.startswith("_:"), subject))
+    return {"triples": len(graph), "subjects": [
+        {"id": subject, "statements": sorted(subjects[subject])} for subject in ordered_subjects
+    ], "prefixes": prefixes, "sourceBlankIds": True}
+
+
+def infer_individual_assertions(ontology: Graph, data: Graph, blank_ids: dict[BNode, str]) -> dict:
+    """Return new named types and object property links for browsable instance nodes."""
+    asserted = ontology + data
+    expanded = Graph() + asserted
+    # Keep RDFLib's normal conversions. owlrl's alternative temporarily changes
+    # process-wide bindings that other requests may be using.
+    DeductiveClosure(OWLRL_Semantics, improved_datatypes=False).expand(expanded)
+    errors = sorted(str(o) for s, p, o in expanded.triples((None, ERRNS.error, None))
+                    if (s, p, o) not in asserted)
+    if errors:
+        raise ValueError(errors[0])
+
+    nodes = set(data.subjects())
+    nodes.update(o for _, p, o in data if p != RDF.type and isinstance(o, (URIRef, BNode)))
+    node_ids = {node: str(node) if isinstance(node, URIRef) else blank_ids[node]
+                for node in nodes if isinstance(node, URIRef) or node in blank_ids}
+    generic_types = {OWL.Thing, OWL.NamedIndividual, RDFS.Resource}
+    properties = set(expanded.subjects(RDF.type, OWL.ObjectProperty)) - {OWL.sameAs}
+    types = {}
+    links = []
+    for node, node_id in node_ids.items():
+        for predicate, value in expanded.predicate_objects(node):
+            if predicate == RDF.type and isinstance(value, URIRef) and value not in generic_types:
+                if (node, predicate, value) not in asserted:
+                    types.setdefault(node_id, []).append(str(value))
+            elif predicate in properties and value in node_ids and (node, predicate, value) not in asserted:
+                links.append((node_id, str(predicate), node_ids[value]))
+    return {"types": {node_id: sorted(types[node_id]) for node_id in sorted(types)}, "links": sorted(links)}
+
+
+def reason(project, turtle: bytes, *, source_ids: bool) -> dict:
+    """Expand the supplied project and Turtle snapshot without loading imports."""
+    ontology = generator.build_from_rows(project)
+    data, _, blank_ids = parse_instance_turtle(turtle, source_ids=source_ids)
+    return infer_individual_assertions(ontology, data, blank_ids)
+
+
+MAX_LISTED = 500  # statements listed per part of an import preview; counts stay complete
+
+
+def import_mixed(data: bytes, fmt: str) -> dict:
+    """Split RDF into a project (ontology and shapes), instance data and unassigned statements.
+
+    Turtle is read with the instance parser, so instance literals keep their lexical forms.
+    """
+    blank_ids: dict[BNode, str] = {}
+    if fmt in ("turtle", "nt"):
+        graph, prefixes, blank_ids = parse_instance_turtle(data, source_ids=True)
+        for prefix, namespace in prefixes.items():
+            graph.bind(prefix, namespace, override=True, replace=True)
+    else:
+        text = data.decode("utf-8")
+        if fmt == "json-ld":
+            generator.reject_remote_jsonld_contexts(text)
+        try:
+            graph = Graph().parse(data=text, format=fmt)
+        except Exception as exc:
+            raise ValueError(f"Could not parse RDF as {fmt}: {exc}") from exc
+    parts = generator.split_mixed_graph(graph)
+    names = graph.namespace_manager
+
+    def display(term) -> str:
+        if isinstance(term, BNode):
+            return blank_ids.setdefault(term, f"_:b{len(blank_ids) + 1}")
+        return term.n3(names)
+
+    def listed(triples) -> list[str]:
+        ordered = sorted(triples, key=lambda t: tuple(display(x) for x in t))
+        return [" ".join(display(x) for x in triple) for triple in ordered[:MAX_LISTED]]
+
+    instances = parts["instances"]
+    return {
+        "project": parts["project"], "warnings": parts["warnings"],
+        "counts": {name: len(parts[name]) for name in ("ontology", "shapes", "instances", "unassigned", "loss")},
+        "instances": generator.serialize_turtle(generator.subgraph(graph, instances), lexical=True) if instances else "",
+        "unassigned": listed(parts["unassigned"]), "loss": listed(parts["loss"]),
+    }
+
+
+def combined_turtle(project, turtle: bytes) -> str:
+    """The project's ontology and shapes with a dataset's statements, in one Turtle document."""
+    graph = generator.build_from_rows(project)
+    data, prefixes, _ = parse_instance_turtle(turtle)
+    bound = {str(namespace) for _, namespace in graph.namespaces()}
+    used = {prefix for prefix, _ in graph.namespaces()}
+    for prefix, namespace in prefixes.items():
+        if namespace not in bound and prefix not in used:
+            graph.bind(prefix, namespace)
+    for triple in data:  # blank nodes of separate parses stay distinct
+        graph.add(triple)
+    return generator.serialize_turtle(graph, lexical=True)
 
 
 # ---- Ontology bundles: several projects as one ZIP with an XML catalog ------
@@ -147,7 +335,7 @@ def build_bundle(request) -> tuple[bytes, list[str]]:
     total = 0
     for label, graph, project_warnings, name in built:
         filename = _unique_filename(bundle_filename(name), taken)
-        data = graph.serialize(format="turtle").encode("utf-8")
+        data = generator.serialize_turtle(graph).encode("utf-8")
         total += len(data)
         if total > MAX_BUNDLE_TURTLE:
             raise BundleTooLarge("Bundle Turtle output exceeds 50 MB")
@@ -211,6 +399,41 @@ def validate_shacl(request) -> dict:
     return report
 
 
+def validate_rules(request) -> dict:
+    """Validate a bound dataset (or the ontology itself) against the project's shapes and bound rule files.
+
+    request is {"target": "dataset" | "ontology", "project": {...},
+    "dataset": {"id", "name", "triples": [[s, p, o], ...]}, "includeOntology": true,
+    "projectShapes": true, "ruleSets": [{"id", "name", "format", "text"}]}. Rule files run
+    from their original text, each on its own; every result is returned (no cap) with
+    the source, shape and node ids that identify it across runs.
+    """
+    if not isinstance(request, dict) or not isinstance(request.get("project"), dict):
+        raise ValueError('Validation request must be an object with a "project" object')
+    target = request.get("target", "dataset")
+    if target not in ("dataset", "ontology"):
+        raise ValueError('target must be "dataset" or "ontology"')
+    include_ontology, project_shapes = request.get("includeOntology", True), request.get("projectShapes", True)
+    if not isinstance(include_ontology, bool) or not isinstance(project_shapes, bool):
+        raise ValueError("includeOntology and projectShapes must be true or false")
+    rule_sets = request.get("ruleSets", [])
+    if not isinstance(rule_sets, list):
+        raise ValueError("ruleSets must be a list")
+    data_graph, dataset = None, None
+    if target == "dataset":
+        dataset = request.get("dataset")
+        if not isinstance(dataset, dict):
+            raise ValueError("Validating a dataset needs the dataset")
+        data_graph = generator.graph_from_statements(dataset.get("triples"))
+    warnings: list[str] = []
+    report = generator.validate_sources(request["project"], data_graph, rule_sets, include_ontology,
+                                        project_shapes, warnings)
+    report["dataGraph"] = {"id": str(dataset.get("id") or ""), "name": str(dataset.get("name") or "")} if dataset \
+        else {"id": "ontology", "name": "Ontology"}
+    report["warnings"] = warnings
+    return report
+
+
 class Handler(SimpleHTTPRequestHandler):
     """Serve GUI files and process JSON project API requests."""
 
@@ -233,7 +456,8 @@ class Handler(SimpleHTTPRequestHandler):
     def _do_post(self) -> None:
         endpoint = urlsplit(self.path)
         if endpoint.path not in ("/api/ttl", "/api/validate", "/api/import", "/api/imports", "/api/bundle",
-                                 "/api/validate-shacl"):
+                                 "/api/validate-shacl", "/api/validate-rules", "/api/instance-data", "/api/reason",
+                                 "/api/combined"):
             self.send_error(404)
             return
         if self.headers.get("X-Ontology-Canvas") != "1":
@@ -246,31 +470,34 @@ class Handler(SimpleHTTPRequestHandler):
         except ValueError:
             self._send_json(400, {"error": "Content-Length is required and must be valid"})
             return
-        if length > MAX_BODY:
+        if endpoint.path not in ("/api/reason", "/api/combined") and length > MAX_BODY:
             self._send_json(413, {"error": "Request body exceeds 10 MB"})
             return
         try:
-            if endpoint.path == "/api/import":
+            if endpoint.path == "/api/instance-data":
+                self._send_json(200, inspect_instance_turtle(self.rfile.read(length)))
+            elif endpoint.path == "/api/reason":
+                Handler._do_reason(self, length)
+            elif endpoint.path == "/api/combined":
+                Handler._do_combined(self, length)
+            elif endpoint.path == "/api/import":
                 names = parse_qs(endpoint.query).get("format", [])
                 if len(names) != 1 or not names[0]:
                     raise ValueError("The import endpoint requires a format query parameter")
                 requested = names[0].lower().lstrip(".")
                 fmt = generator.RDF_SUFFIXES.get(f".{requested}", requested)
-                data = self.rfile.read(length).decode("utf-8")
-                if fmt == "json-ld":
-                    generator.reject_remote_jsonld_contexts(data)
-                try:
-                    graph = Graph().parse(data=data, format=fmt)
-                except Exception as exc:
-                    raise ValueError(f"Could not parse RDF as {fmt}: {exc}") from exc
-                warnings: list[str] = []
-                project = generator.import_graph(graph, warnings)
-                generator.build_from_rows(project)
-                self._send_json(200, {"project": project, "warnings": warnings})
+                self._send_json(200, import_mixed(self.rfile.read(length), fmt))
                 return
             elif endpoint.path == "/api/validate-shacl":
                 try:
                     report = validate_shacl(json.loads(self.rfile.read(length)))
+                except RuntimeError as error:
+                    self._send_json(501, {"error": str(error)})
+                    return
+                self._send_json(200, report)
+            elif endpoint.path == "/api/validate-rules":
+                try:
+                    report = validate_rules(json.loads(self.rfile.read(length)))
                 except RuntimeError as error:
                     self._send_json(501, {"error": str(error)})
                     return
@@ -299,7 +526,13 @@ class Handler(SimpleHTTPRequestHandler):
                 if endpoint.path == "/api/validate":
                     self._send_json(200, {"ok": True, "triples": len(graph), "warnings": warnings})
                 else:
-                    data = graph.serialize(format="turtle").encode("utf-8")
+                    parts = parse_qs(endpoint.query).get("part", ["all"])
+                    if len(parts) != 1 or parts[0] not in ("all", "ontology", "shapes"):
+                        raise ValueError("part must be all, ontology or shapes")
+                    if parts[0] != "all":
+                        ontology, shapes = generator.split_shapes(graph)
+                        graph = ontology if parts[0] == "ontology" else shapes
+                    data = generator.serialize_turtle(graph).encode("utf-8")
                     self.send_response(200)
                     self.send_header("Content-Type", "text/turtle; charset=utf-8")
                     self.send_header("X-Ontology-Warnings", json.dumps(warnings, ensure_ascii=True))
@@ -308,6 +541,48 @@ class Handler(SimpleHTTPRequestHandler):
                     self.wfile.write(data)
         except (ValueError, UnicodeDecodeError) as error:
             self._send_json(400, {"error": str(error)})
+
+    def _read_project_and_turtle(self, length: int, use: str) -> tuple[dict, bytes] | None:
+        """Read a body of UTF-8 project JSON followed by raw Turtle bytes; None after an error reply."""
+        # Split and limit each part before reading either part into memory.
+        try:
+            project_length = int(self.headers.get("X-Ontology-Project-Bytes", ""))
+            if not 0 < project_length < length:
+                raise ValueError
+        except ValueError as exc:
+            raise ValueError("X-Ontology-Project-Bytes must give the project length in bytes") from exc
+        if project_length > MAX_BODY:
+            self._send_json(413, {"error": f"{use} project exceeds 10 MB"})
+            return None
+        turtle_length = length - project_length
+        if turtle_length > MAX_REASONING_TURTLE:
+            self._send_json(413, {"error": f"{use} Turtle exceeds 20 MB"})
+            return None
+        project = json.loads(self.rfile.read(project_length))
+        turtle = self.rfile.read(turtle_length)
+        if len(turtle) != turtle_length:
+            raise ValueError(f"Incomplete Turtle in {use.lower()} request")
+        return project, turtle
+
+    def _do_reason(self, length: int) -> None:
+        blank_nodes = self.headers.get("X-Ontology-Blank-Nodes", "labels")
+        if blank_nodes not in ("source", "labels"):
+            raise ValueError("X-Ontology-Blank-Nodes must be source or labels")
+        body = Handler._read_project_and_turtle(self, length, "Reasoning")
+        if body:
+            self._send_json(200, reason(*body, source_ids=blank_nodes == "source"))
+
+    def _do_combined(self, length: int) -> None:
+        """One Turtle file with the project's ontology and shapes and one dataset."""
+        body = Handler._read_project_and_turtle(self, length, "Combined")
+        if not body:
+            return
+        data = combined_turtle(*body).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/turtle; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def _send_json(self, status: int, value: dict) -> None:
         """Send a JSON response with a concrete content length."""

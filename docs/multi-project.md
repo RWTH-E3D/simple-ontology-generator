@@ -3,21 +3,27 @@
 The editor can keep several JSON projects open in tabs. Use **+** to create a
 project or open a file. **Open JSON** also accepts supported RDF files and
 imports each one into a new JSON project. An empty, unchanged tab is reused;
-otherwise the file opens in another tab. Close a tab with **×**. The editor asks
-before closing one with unsaved changes.
+otherwise the file opens in another tab. Close a tab with **×**. Closing also
+removes the project from the browser, so the editor asks first when the
+project or one of its datasets is not exported to a file.
 
 Use Alt+PageDown and Alt+PageUp to switch tabs. Each tab keeps its own selection,
-canvas view, undo history and import results. A dot beside its name means it has
-unsaved changes.
+canvas view, undo history and import results. A filled dot beside its name
+means changes since the last **Save**; a hollow dot means saved in the browser
+but not exported to a file (or exported as a download the browser cannot
+confirm).
 
-## Draft recovery
+## Kept in the browser
 
-The browser saves unsaved changes as a separate local draft for each project.
-Reloading a page restores its drafts. After a browser tab closes or crashes, a
-later editor session can recover its orphaned drafts. Saving or closing a
-project removes its draft. Saved files must be opened again by the user; the
-editor cannot reopen them automatically from browser storage. Browser storage
-may be unavailable, so use **Save JSON** for work you need to keep.
+The browser keeps every open project, except an empty "Untitled" one, as a
+separate local draft, written automatically after each change and at once by
+**Save** (Ctrl+S). Its datasets are kept in IndexedDB. Reloading a page
+restores its projects without asking. After a browser tab closes or crashes, a
+later editor session recovers its orphaned projects. Closing a project tab
+removes its draft and datasets. A restored project is not linked to its file
+any more: **Export ▸ Project · JSON** asks where to write it. Browser storage
+may be unavailable, full or cleared, so export the files you need to keep. A
+refused write is reported at once and in the status bar.
 
 ## Open projects as imports
 

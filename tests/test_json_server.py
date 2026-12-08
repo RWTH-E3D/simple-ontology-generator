@@ -191,9 +191,10 @@ def running_server():
         thread.join()
 
 
-def post(base, endpoint, value, *, canvas_header=True):
-    body = json.dumps(value).encode("utf-8")
+def post(base, endpoint, value, *, canvas_header=True, headers=None):
+    body = value if isinstance(value, bytes) else json.dumps(value).encode("utf-8")
     request_headers = {"X-Ontology-Canvas": "1"} if canvas_header else {}
+    request_headers.update(headers or {})
     if base is None:
         class MemoryHandler:
             _send_json = server_module.Handler._send_json
@@ -218,12 +219,173 @@ def post(base, endpoint, value, *, canvas_header=True):
         server_module.Handler.do_POST(handler)
         return handler.status, handler.response_headers, handler.wfile.getvalue()
     request = Request(base + endpoint, data=body,
-                      headers={"Content-Type": "application/json", **request_headers})
+                      headers={"Content-Type": "text/turtle" if isinstance(value, bytes) else "application/json",
+                               **request_headers})
     try:
         with urlopen(request) as response:
             return response.status, dict(response.headers), response.read()
     except HTTPError as error:
         return error.code, dict(error.headers), error.read()
+
+
+def test_instance_data_api_preserves_rdf_terms():
+    source = b"""@prefix ex: <https://example.org/> .
+    @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+    ex:room a ex:Room ;
+        ex:integer 007, 7 ;
+        ex:boolean "1"^^xsd:boolean ;
+        ex:decimal 20.00 ;
+        ex:double +01.20E+03 ;
+        ex:label "Room"@en, "Raum"@de ;
+        ex:link _:shared .
+    ex:other ex:link _:shared ; ex:note [ ex:label "Unrelated" ] .
+    _:shared ex:back ex:room .
+    """
+    with running_server() as base:
+        status, _, body = post(base, "/api/instance-data", source)
+    assert status == 200
+    data = json.loads(body)
+    assert data["triples"] == 13
+    assert data["subjects"][0]["id"] == "https://example.org/other"
+    subjects = {}
+    for subject in data["subjects"]:
+        statements = subjects[subject["id"]] = {}
+        for predicate, value in subject["statements"]:
+            statements.setdefault(predicate, []).append(value)
+
+    ex = "https://example.org/"
+    xsd = "http://www.w3.org/2001/XMLSchema#"
+    room, other = subjects[ex + "room"], subjects[ex + "other"]
+    assert room[ex + "integer"] == [f'"007"^^<{xsd}integer>', f'"7"^^<{xsd}integer>']
+    assert room[ex + "boolean"] == [f'"1"^^<{xsd}boolean>']
+    assert room[ex + "decimal"] == [f'"20.00"^^<{xsd}decimal>']
+    assert room[ex + "double"] == [f'"+01.20E+03"^^<{xsd}double>']
+    assert room[ex + "label"] == ['"Raum"@de', '"Room"@en']
+    assert room[ex + "link"] == other[ex + "link"]
+    shared, unrelated = other[ex + "link"][0], other[ex + "note"][0]
+    assert shared.startswith("_:") and unrelated.startswith("_:") and shared != unrelated
+    assert subjects[shared][ex + "back"] == [ex + "room"]
+    assert subjects[unrelated][ex + "label"] == ['"Unrelated"']
+
+
+def test_instance_data_api_reports_parse_error_and_accepts_empty_graph():
+    with running_server() as base:
+        for invalid, diagnostic in (
+            (b"@prefix ex: <https://example.org/> .\nex:room ex:label .", "at line 2"),
+            (b'"room" <urn:area> 20.00 .', "subject must be an IRI or a blank node"),
+            (b'<urn:room> "area" 20.00 .', "predicate must be an IRI"),
+            (b"<urn:room> <urn:area> 20.00", "incomplete statement"),
+            (b"<urn:room a> <urn:area> 20.00 .", "Invalid IRI"),
+        ):
+            status, _, body = post(base, "/api/instance-data", invalid)
+            assert status == 400
+            assert "Could not parse Turtle" in json.loads(body)["error"]
+            assert diagnostic in json.loads(body)["error"]
+        status, _, body = post(base, "/api/instance-data", b"# Empty instance data\n")
+        assert status == 200
+        assert json.loads(body) == {"triples": 0, "subjects": [], "prefixes": {}, "sourceBlankIds": True}
+
+
+def test_instance_data_api_reports_declared_prefixes():
+    # The graph view shortens IRIs with the file's own prefixes (issue #21), not RDFLib's defaults.
+    source = b"""@prefix ex: <https://example.org/building#> .
+    PREFIX sosa: <http://www.w3.org/ns/sosa/>
+    @prefix : <https://example.org/default#> .
+    ex:room sosa:hosts :sensor .
+    """
+    with running_server() as base:
+        if base is None:
+            pytest.skip("localhost sockets unavailable in this sandbox")
+        status, _, body = post(base, "/api/instance-data", source)
+    assert status == 200
+    assert json.loads(body)["prefixes"] == {
+        "ex": "https://example.org/building#", "sosa": "http://www.w3.org/ns/sosa/", "": "https://example.org/default#"}
+
+
+def post_reason(base, ontology, turtle, *, source_ids=False):
+    encoded = json.dumps(ontology, ensure_ascii=False).encode("utf-8")
+    return post(base, "/api/reason", encoded + turtle, headers={
+        "Content-Type": "application/octet-stream",
+        "X-Ontology-Project-Bytes": str(len(encoded)),
+        "X-Ontology-Blank-Nodes": "source" if source_ids else "labels",
+    })
+
+
+def test_reasoning_reports_only_new_individual_assertions():
+    ontology_project = project(
+        classes=[{"id": "ex:Parent", "equivalentTo": ["ex:Guardian"]},
+                 {"id": "ex:Guardian"}, {"id": "ex:Person"}],
+        object_properties=[{"id": "ex:hasChild", "domain": ["ex:Guardian"], "range": ["ex:Person"],
+                            "inverseOf": ["ex:isChildOf"]}, {"id": "ex:isChildOf"}],
+        data_properties=[],
+    )
+    source = f"""@prefix ex: <{EX}> .
+    ex:alice a ex:Guardian ; ex:hasChild ex:bob .
+    _:carer a ex:Guardian, ex:Parent ; ex:hasChild _:child .
+    """
+    ontology = gen.build_from_rows(ontology_project)
+    turtle = source.encode()
+    data, _, labels = server_module.parse_instance_turtle(turtle)
+    asserted = set(ontology), set(data)
+    types = {EX + "alice": [EX + "Parent"], EX + "bob": [EX + "Person"], "_:child": [EX + "Person"]}
+    links = [("_:child", EX + "isChildOf", "_:carer"), (EX + "bob", EX + "isChildOf", EX + "alice")]
+
+    for _ in range(2):
+        assert server_module.infer_individual_assertions(ontology, data, labels) == {"types": types, "links": links}
+        assert (set(ontology), set(data)) == asserted
+
+    with running_server() as base:
+        status, _, body = post_reason(base, ontology_project, turtle)
+        assert status == 200 and json.loads(body) == {"types": types, "links": [list(link) for link in links]}
+        status, _, body = post_reason(base, ontology_project, b"not Turtle")
+        assert status == 400 and "Could not parse Turtle" in json.loads(body)["error"]
+        ontology_project["classes"][0]["disjointWith"] = ["ex:Guardian"]
+        status, _, body = post_reason(base, ontology_project, turtle)
+        assert status == 400 and "disjoint" in json.loads(body)["error"].lower()
+
+
+def test_reasoning_family_chain_and_inverse():
+    fixtures = ROOT / "tests" / "fixtures"
+    family = json.loads((fixtures / "family-reasoning.json").read_text())
+    turtle = (fixtures / "family-reasoning.ttl").read_bytes()
+    ex = "https://example.org/family#"
+    with running_server() as base:
+        status, _, body = post_reason(base, family, turtle, source_ids=True)
+    assert status == 200
+    assert json.loads(body) == {
+        "types": {ex + "Elena": [ex + "Parent"], ex + "Maya": [ex + "Parent"]},
+        "links": [[ex + "Elena", ex + "hasGrandchild", ex + "Leo"],
+                  [ex + "Leo", ex + "hasGrandparent", ex + "Elena"]],
+    }
+
+
+def test_reasoning_raw_transport_and_blank_node_ids(monkeypatch):
+    ontology = {
+        "metadata": {"ontoIRI": EX, "prefix": "ex", "title": "Família 家族"},
+        "classes": [{"id": "ex:Parent", "equivalentTo": ["ex:Guardian"]},
+                    {"id": "ex:Guardian"}, {"id": "ex:Person"}],
+    }
+    limit = 512
+    monkeypatch.setattr(server_module, "MAX_BODY", limit)
+    monkeypatch.setattr(server_module, "MAX_REASONING_TURTLE", 2 * limit)
+    turtle = f"""@prefix ex: <{EX}> .
+    [] a ex:Person .
+    _:carer a ex:Guardian ; ex:values ( [ a ex:Person ] ) .
+    #""".encode().ljust(limit, b'"')
+    with running_server() as base:
+        status, _, body = post(base, "/api/instance-data", turtle)
+        assert status == 200 and json.loads(body)["sourceBlankIds"]
+        carer = next(s["id"] for s in json.loads(body)["subjects"]
+                     if [str(RDF.type), EX + "Guardian"] in s["statements"])
+        for _ in range(2):
+            status, _, body = post_reason(base, ontology, turtle, source_ids=True)
+            assert status == 200 and json.loads(body) == {"types": {carer: [EX + "Parent"]}, "links": []}
+        status, _, body = post_reason(base, ontology, turtle.ljust(2 * limit + 1), source_ids=True)
+        assert status == 413 and "Reasoning Turtle" in json.loads(body)["error"]
+        status, _, body = post_reason(base, {**ontology, "padding": "x" * limit}, turtle)
+        assert status == 413 and "Reasoning project" in json.loads(body)["error"]
+        status, _, body = post(base, "/api/reason", turtle, headers={"X-Ontology-Project-Bytes": str(limit + 1)})
+        assert status == 400 and "X-Ontology-Project-Bytes" in json.loads(body)["error"]
 
 
 def test_gui_assets_are_not_cached():

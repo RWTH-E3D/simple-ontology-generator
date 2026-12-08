@@ -1,0 +1,4 @@
+@prefix ex: <https://example.org/building#> .
+ex:room-999 a ex:Room ;
+    ex:area 12.5 .
+ex:broken a ex:Room ex:area

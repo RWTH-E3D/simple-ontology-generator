@@ -23,35 +23,35 @@
       "id": "ex:Building", "label_en": "Building", "label_de": "Gebäude",
       "definition_en": "A structure with a roof and walls.", "definition_de": "",
       "comment_en": "", "altLabel_en": [],
-      "parent": [], "equivalentTo": [], "disjointWith": ["ex:Storey", "ex:Space"],
+      "parent": [], "equivalentTo": [], "equivalentClassExpression": "", "disjointWith": ["ex:Storey", "ex:Space"],
       "seeAlso": [], "deprecated": "", "annotations": []
     },
     {
       "id": "ex:Storey", "label_en": "Storey", "label_de": "Geschoss",
       "definition_en": "A horizontal level of a building.", "definition_de": "",
       "comment_en": "", "altLabel_en": ["Floor"],
-      "parent": [], "equivalentTo": [], "disjointWith": ["ex:Space"],
+      "parent": [], "equivalentTo": [], "equivalentClassExpression": "", "disjointWith": ["ex:Space"],
       "seeAlso": [], "deprecated": "", "annotations": []
     },
     {
       "id": "ex:Space", "label_en": "Space", "label_de": "Raumbereich",
       "definition_en": "A bounded area of a storey.", "definition_de": "",
       "comment_en": "", "altLabel_en": [],
-      "parent": [], "equivalentTo": [], "disjointWith": [],
+      "parent": [], "equivalentTo": [], "equivalentClassExpression": "", "disjointWith": [],
       "seeAlso": [], "deprecated": "", "annotations": []
     },
     {
       "id": "ex:Room", "label_en": "Room", "label_de": "Raum",
       "definition_en": "A space enclosed by walls.", "definition_de": "",
       "comment_en": "", "altLabel_en": [],
-      "parent": ["ex:Space"], "equivalentTo": [], "disjointWith": [],
+      "parent": ["ex:Space"], "equivalentTo": [], "equivalentClassExpression": "", "disjointWith": [],
       "seeAlso": [], "deprecated": "", "annotations": ["ex:source=\"Example source\"@en"]
     },
     {
       "id": "ex:Window", "label_en": "Window", "label_de": "Fenster",
       "definition_en": "An opening in a wall that lets in light.", "definition_de": "",
       "comment_en": "", "altLabel_en": [],
-      "parent": [], "equivalentTo": [], "disjointWith": [],
+      "parent": [], "equivalentTo": [], "equivalentClassExpression": "", "disjointWith": [],
       "seeAlso": [], "deprecated": "", "annotations": []
     }
   ],

@@ -1,0 +1,7 @@
+# A second dataset for the same ontology (issue #21): switching datasets keeps each one's view.
+@prefix ex: <https://example.org/building#> .
+
+ex:BuildingB a ex:Building .
+ex:StoreyB1 a ex:Storey ; ex:partOf ex:BuildingB .
+ex:Room201 a ex:Room ; ex:locatedIn ex:StoreyB1 ; ex:area 31.0 .
+ex:Room202 a ex:Room ; ex:locatedIn ex:StoreyB1 ; ex:area 12.0 .

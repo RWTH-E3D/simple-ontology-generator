@@ -1,0 +1,9 @@
+@prefix ex: <https://example.org/family#> .
+
+ex:Elena a ex:Guardian ;
+    ex:hasChild ex:Maya .
+
+ex:Maya a ex:Guardian ;
+    ex:hasChild ex:Leo .
+
+ex:Leo a ex:Person .
